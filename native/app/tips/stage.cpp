@@ -248,8 +248,10 @@ SkPaint lined(SkColor c, float w) {
   return p;
 }
 
+}  // namespace
+
 // the pointer as the computer shows it: the app's own shapes, else the usual ones
-void drawPointer(SkCanvas* c, Cursor shape, SkPoint at, float k, float pixels) {
+void drawHand(SkCanvas* c, Cursor shape, SkPoint at, float k, float pixels) {
   c->save();
   c->translate(at.x(), at.y());
   c->scale(k, k);
@@ -285,7 +287,6 @@ void drawPointer(SkCanvas* c, Cursor shape, SkPoint at, float k, float pixels) {
   }
   c->restore();
 }
-}  // namespace
 
 void Stage::paint(SkCanvas* c, const Ctx& x) {
   const SkRect r = bounds();
@@ -305,7 +306,7 @@ void Stage::paint(SkCanvas* c, const Ctx& x) {
   if (fDown) c->drawCircle(h, 11, lined(SkColorSetA(ring, 230), 2.5f));
   const float since = float(x.now - fUpAt);
   if (!fDown && since >= 0 && since < 0.35f) c->drawCircle(h, 11 + 16 * since / 0.35f, lined(SkColorSetA(ring, U8CPU(230 * (1 - since / 0.35f))), 2));
-  drawPointer(c, fIn->win.cursorNow(), h, 1.15f, in);
+  drawHand(c, fIn->win.cursorNow(), h, 1.15f, in);
   c->restore();
 }
 

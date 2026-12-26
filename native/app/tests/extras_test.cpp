@@ -237,6 +237,8 @@ void testChordKeys(const std::string& out) {
   App a(out, out + "/chord0.421", 2400);
   a.app->arrangement()->selectTrack(0);
   a.settle();
+  a.dock()->chain()->panel("inst")->showParams(false);  // room for the effect
+  a.settle(.6);
   auto click = [&](dev::PictureView* G, float x, float y) {
     const SkRect w = G->winRect();
     const SkPoint p{w.left() + x * w.width() / G->bounds().width(), w.top() + y * w.height() / G->bounds().height()};
@@ -328,6 +330,8 @@ void testVolumeShaper(const std::string& out) {
   App a(out, out + "/volshape.421", 1500);
   a.app->arrangement()->selectTrack(0);
   a.settle();
+  a.dock()->chain()->panel("inst")->showParams(false);  // room for the effect
+  a.settle(.6);
   auto sent = [&](const char* k) { return fm::scene::build(a.song()->value()).get("nodes").at(0).get("fx").at(0).get("p").get(k); };
   auto beats = [&] { std::string o; const Value t = sent("tb"); for (size_t i = 0; i < t.size(); ++i) { char b[24]; std::snprintf(b, sizeof b, "%g;", t.at(i).num()); o += b; } return o; };
   auto panel = [&] { return a.dock()->chain()->panel("vs"); };
@@ -438,6 +442,8 @@ void testPicTools(const std::string& out) {
   App a(out, out + "/tools0.421", 3400);  // wide enough for all four
   a.app->arrangement()->selectTrack(0);
   a.settle();
+  a.dock()->chain()->panel("inst")->showParams(false);  // room for the effect
+  a.settle(.6);
   auto tool = [&](const char* dev, const std::string& name) {  // a click on the sign whose hint starts with this name
     ui::View* at = nullptr;
     std::function<void(ui::View*)> go = [&](ui::View* v) { if (!v->hidden() && v->describe() == "picture tools") at = v; for (auto& k : v->children()) go(k.get()); };
@@ -1432,7 +1438,8 @@ void testFloating(const std::string& out) {
     const SkRect M = A->headers()->masterRect(0).makeOffset(H.left(), H.top());
     check(in({H.centerX(), M.bottom() + 14}, A->timeline()), "nor is there anything behind the headers under the last one");
     const SkRect add = A->headers()->masterRect(6).makeOffset(H.left(), H.top());
-    check(in({add.left() - 12, add.centerY()}, A->timeline()) && in({add.centerX(), add.centerY()}, A->headers()), "+ Audio takes clicks, the space beside it is the arrangement");
+    // the whole row takes the pointer, so that crossing its edges does not close "+ Add track"
+    check(in({add.left() - 12, add.centerY()}, A->headers()) && in({add.centerX(), add.centerY()}, A->headers()), "+ Audio takes clicks, and the row around it belongs to it");
     // a wheel turn over a device stays with the devices when a gap comes under the pointer
     a.png("float-gaps.png");
     A->scrollBy(-1e5f, -1e5f);
@@ -1480,6 +1487,79 @@ void testFloating(const std::string& out) {
 }
 
 // the row of devices never opens scrolled into the middle of a device
+// folding devices to their side strips: double-click, Alt, the menus; the song keeps it (Ilja, 26 Dec 2026)
+void testFold(const std::string& out) {
+  auto track = [](const std::string& id) {
+    std::string fx;
+    for (int i = 0; i < 4; ++i) fx += std::string(i ? "," : "") + R"({"id":")" + id + std::to_string(i) + R"(","type":"comp","on":true,"p":{}})";
+    return R"({"id":")" + id + R"(","name":")" + id + R"(","kind":"inst","color":"#3ecf8e","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[)" + fx + "]}";
+  };
+  seed(R"({"bpm":120,"master":0,"tracks":[)" + track("a") + "," + track("b") + "]}", out + "/fold.421");
+  App a(out, out + "/fold.421", 1200);
+  auto* A = a.app->arrangement();
+  auto* C = a.dock()->chain();
+  auto twice = [&](const std::string& id, uint32_t mods = 0) {  // on the name in the side strip
+    const SkRect r = C->panel(id)->winRect();
+    const SkPoint p{r.left() + 8, r.centerY()};
+    a.app->pointer({PointerEvent::Move, p.x(), p.y()});
+    for (int n = 1; n <= 2; ++n) {
+      a.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, n, mods});
+      a.app->pointer({PointerEvent::Up, p.x(), p.y(), 0, n, mods});
+    }
+    a.settle(0.6);
+  };
+  auto folded = [&] { std::string s; for (auto* p : C->panels()) s += p->folded() ? "f" : "o"; return s; };
+  auto wide = [&](const std::string& id) { return C->panel(id)->winRect().width(); };
+  A->selectTrack(0);
+  a.settle();
+  const float w = wide("inst"), ground = wide("a0");
+  twice("inst");
+  check(folded() == "foooo" && wide("inst") < 40, "fold: a double-click on the side strip leaves only the strip");
+  a.png("fold-one.png");
+  A->selectTrack(1);
+  a.settle();
+  check(folded() == "ooooo", "fold: the instrument of another track stays open");
+  A->selectTrack(0);
+  a.settle();
+  check(folded() == "foooo", "fold: back on the track it is still folded");
+  twice("inst");
+  check(folded() == "ooooo" && std::fabs(wide("inst") - w) < 1, "fold: a second double-click opens it as wide as before");
+  C->panel("a0")->showVisual(false);
+  a.settle(0.6);
+  twice("a0");
+  twice("a0");
+  check(folded() == "ooooo" && C->panel("a0")->picture()->hidden() && wide("a0") < ground, "fold: opened again, a hidden picture is still hidden");
+  C->reveal("");  // the instrument was scrolled away at the left
+  a.settle();
+  twice("inst", kAlt);
+  check(folded() == "fffff", "fold: Alt + double-click folds the whole row");
+  a.png("fold-all.png");
+  twice("a3");
+  const SkRect r = C->panel("a3")->winRect(), c = C->winRect();
+  check(folded() == "ffffo" && r.right() <= c.right() + 1 && r.left() >= c.left() - 1, "fold: a device that opens stands whole in the window");
+  a.deviceMenu("a3");
+  check(a.find("Fold") && a.find("Fold all") && a.find("Unfold all"), "fold: the menu folds this one, folds all and opens all");
+  a.png("fold-menu.png");
+  a.pick("Unfold all");
+  a.settle(0.6);
+  check(folded() == "ooooo", "fold: Unfold all");
+  C->reveal("");
+  a.settle();
+  a.deviceMenu("inst");
+  a.pick("Fold");
+  a.settle(0.6);
+  check(folded() == "foooo", "fold: Fold in the instrument's menu");
+  a.app->frame().cmds.run("view.foldDevices");
+  a.settle(0.6);
+  check(folded() == "fffff", "fold: the command folds the rest");
+  a.app->frame().cmds.run("view.foldDevices");
+  a.settle(0.6);
+  check(folded() == "ooooo", "fold: and opens all");
+  twice("inst");
+  const int bits = (int)a.song()->viewValue("devShown").get("a/inst").num();
+  check(bits > 0 && (bits & 3) == 0, "fold: the song keeps it");
+}
+
 void testChainScroll(const std::string& out) {
   auto fx = [](const std::string& t, int n) {
     std::string s;
@@ -1754,6 +1834,42 @@ void testCloseRow(const std::string& out) {
     a.settle(0.6);
     check(cards() == R, "it closes again when the pointer leaves");
   }
+  {  // the playhead never goes over "Add note effect" or the small "+" (Ilja, 26 Dec 2026), and still shows in the rest of the gap
+    auto shot = [&](SkBitmap& b) { b.allocPixels(a.surf->imageInfo()); a.surf->readPixels(b, 0, 0); };
+    auto over = [&](SkRect r, const std::string& png) {  // the points in r that change when the playhead stands in its middle; .second: those over the tracks
+      const float x = r.centerX() - A->timeline()->winRect().left();
+      A->locate(A->view().x0 + x / A->view().ppb);
+      a.settle(0.4);
+      SkBitmap on, off;
+      shot(on);
+      a.png(png);
+      A->locate(A->view().x0 + (x + 260) / A->view().ppb);
+      a.settle(0.4);
+      shot(off);
+      auto count = [&](const SkRect& q) { int n = 0; for (int y = (int)std::ceil(q.top()); y < (int)q.bottom(); ++y) for (int px = (int)std::ceil(q.left()); px < (int)q.right(); ++px) n += on.getColor(px, y) != off.getColor(px, y); return n; };
+      const float foot = D->winRect().top();
+      return std::pair(count(r), count(SkRect::MakeLTRB(r.left(), foot - 60, r.right(), foot - 20)));
+    };
+    for (size_t i : {size_t(0), size_t(2)}) {
+      const std::string n = "gap " + std::to_string(i) + ": ";
+      move(700, 200);
+      a.settle(0.8);
+      const SkRect g = plus[i]->winRect();
+      if (i) {  // (the first gap stands left of the song's start here: no playhead gets there while it is closed)
+        const auto sign = over(SkRect::MakeLTRB(g.left(), g.centerY() - 6, g.right(), g.centerY() + 6), "plus-playhead-rest-" + std::to_string(i) + ".png");
+        check(sign.first == 0 && sign.second > 20, n + "the playhead stops at the small \"+\" (" + std::to_string(sign.first) + ", " + std::to_string(sign.second) + " over the tracks)");
+        const auto gap = over(SkRect::MakeLTRB(g.left(), g.top() + 10, g.right(), g.centerY() - 20), "plus-playhead-gap.png");
+        check(gap.first > 20, n + "beside it the song shows between the devices, with the playhead (" + std::to_string(gap.first) + ")");
+      }
+      move(g.centerX(), g.centerY() + 70);
+      a.settle(0.6);
+      const auto card = over(plus[i]->winRect(), "plus-playhead-open-" + std::to_string(i) + ".png");
+      check(card.first == 0 && card.second > 20, n + "the playhead stops at the open card (" + std::to_string(card.first) + ", " + std::to_string(card.second) + " over the tracks)");
+    }
+    A->locate(0);
+    move(700, 200);
+    a.settle(1);
+  }
   {  // found a little beyond the gap, over its whole height
     const SkRect g = plus[2]->winRect();
     check(a.app->ui().viewAt({g.left() - 3, g.centerY() - 60}) == plus[2], "the pointer finds the seam on the edge of the device before it");
@@ -1773,7 +1889,7 @@ void testCloseRow(const std::string& out) {
     check(!plus[0]->both(), "before the instrument there is one button");
     a.png("plus-note.png");
     move(g.centerX(), g.centerY() + 50);
-    a.settle(0.5);
+    a.settle(1);
     check(plus[2]->both(), "between effects there are two");
     a.png("plus-two.png");
     a.click({g.centerX(), g.centerY() + 50});
@@ -1811,7 +1927,7 @@ void testCloseRow(const std::string& out) {
     a.settle(0.6);
     check(width(0) > 29 && width(2) < 9, "another \"+\" takes over");
     a.png("plus-held-note.png");
-    D->browser()->onAdd(*dev::Catalog::get().fx("nrep"));
+    D->browser()->onAlso(*dev::Catalog::get().fx("nrep"), "");
     a.settle(0.6);
     find();
     check(C->spots().size() == 5 && plus.size() == 5 && width(1) > 29 && width(0) < 9, "after a note effect was added the place behind it stands open for the next one");
@@ -2417,6 +2533,111 @@ void testTide(const std::string& out, const std::string& file) {
   check(b.open(out + "/tide.421", err) && b.value().get("tracks").at(0).get("mods").at(0).get("routes").size() == 8 && b.value().get("tracks").at(0).get("mods").at(0).get("p").get("re").num() == 1, "and opens again with all of it");
 }
 
+// ---- the tools and shapes behind an LFO, looping envelopes, In key and copies (25 Dec 2026)
+void testMovement(const std::string& out, const std::string& file) {
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  App a(out, file, 2400);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  A->selectTrack(0);
+  a.settle();
+  auto P = [&] { return D->chain()->panel("f1"); };
+  auto mods = [&] { return a.song()->value().get("tracks").at(0).get("mods"); };
+  std::function<ui::View*(ui::View*, const std::string&)> in = [&](ui::View* v, const std::string& what) -> ui::View* {
+    if (!v || v->hidden()) return nullptr;
+    if (v->describe() == what || (!v->tip.empty() && v->tip == what)) return v;
+    for (auto& k : v->children()) if (ui::View* r = in(k.get(), what)) return r;
+    return nullptr;
+  };
+  auto hit = [&](ui::View* root, const std::string& what) {
+    ui::View* v = in(root, what);
+    check(v, "there is \"" + what + "\"");
+    if (v) a.click(v->winRect().center());
+  };
+  auto E = [&] { return P()->modsColumn()->controls(); };
+  auto p = [&](size_t i) { return mods().at(i).get("p"); };
+  const std::string kTool = "Changes the wave before it moves the knobs. The faint line is the wave without it", kTool2 = "A second tool, after the first one", kKey = "The pitch it moves goes from note to note of the song and never stands between them",
+                    kCopy = "Makes a second modulator that follows this one, with one difference. Change this one and the copy changes too";
+  auto fits = [&](const char* what) {  // nothing of the controls sticks out
+    bool ok = true;
+    SkRect r = E()->winRect();
+    if (ui::View* m = in(E(), "Choose a knob this modulator moves (or right-click a dial)")) while (m && m->parent() != E()) m = m->parent(), r.fBottom = std::min(r.fBottom, m->winRect().top());  // the knobs it moves lie under the controls
+    std::function<void(ui::View*)> go = [&](ui::View* v) { if (v->hidden() || v->tip == "Choose a knob this modulator moves (or right-click a dial)" || v->tip == "Stop moving this knob" || v->tip.rfind("Depth on", 0) == 0) return; if (!v->tip.empty() && v != E() && !r.makeOutset(1, 1).contains(v->winRect())) { ok = false; std::printf("  sticks out: %s\n", v->tip.c_str()); } for (auto& k : v->children()) go(k.get()); };
+    go(E());
+    check(ok, std::string("everything fits: ") + what);
+  };
+  hit(P(), "Show this device's modulators");
+  hit(P(), "add a modulator");
+  a.pick("LFO");
+  a.settle(1);
+  check(E() && !in(E(), kKey) && !in(E(), kTool2), "an LFO without a target: no In key, one tool button");
+  if (!E()) return;
+  E()->addPid("f:ta:f1:freq");
+  a.settle();
+  hit(E(), kTool);
+  a.png("move-tools.png");
+  a.pick("Spring");
+  hit(E(), kTool2);
+  a.pick("Fold");
+  check(p(0).get("f1").str() == "spring" && p(0).get("f2").str() == "fold" && E()->dial("a1") && E()->dial("a2"), "two tools, a dial each");
+  hit(E(), "Wave shape");
+  a.png("move-shapes.png");
+  a.pick("Alternate");
+  check(p(0).get("sh").num() == 9 && E()->dial("sa"), "a new shape has a Shape dial");
+  hit(E(), kKey);
+  a.pick("The song's key");
+  check(p(0).get("key").num() == 1, "In key is there for the filter's frequency");
+  a.settle(1);
+  a.png("move-lfo.png");
+  fits("LFO with two tools, a shape and In key");
+  hit(E(), kCopy);
+  a.png("move-copy-menu.png");
+  a.pick("Later");
+  a.settle(1);
+  check(mods().size() == 2 && mods().at(1).get("of").str() == mods().at(0).get("id").str() && E() && E()->dial("by") && !E()->dial("sync"), "a copy opens with its Later dial and nothing of the first one's");
+  E()->addPid("f:ta:f1:q");
+  a.settle();
+  a.png("move-copy.png");
+  fits("a copy");
+  A->play(0);
+  a.settle(1.2);
+  check(A->knobLook("f:ta:f1:q").mod.any && A->knobLook("f:ta:f1:q").mod.live, "the copy's knob moves");
+  a.png("move-play.png");
+  A->stop();
+  a.settle(.5);
+  // the first one goes: the copy stays as it is
+  const ui::View* bin = nullptr;
+  std::function<void(ui::View*)> find = [&](ui::View* v) { if (!bin && v->tip == "Remove this modulator (undo brings it back)") bin = v; for (auto& k : v->children()) find(k.get()); };
+  find(P());
+  if (bin) a.click(bin->winRect().center());
+  a.settle(1);
+  check(mods().size() == 1 && !mods().at(0).get("of").isStr() && p(0).get("f1").str() == "spring" && p(0).get("how").str() == "later", "the first one removed, the copy has its settings");
+  a.png("move-alone.png");
+  fits("a copy that stands alone");
+  std::string err;
+  check(a.song()->save(out + "/movement.421", err), "the song saves");
+  song::Song b;
+  check(b.open(out + "/movement.421", err) && b.value().get("tracks").at(0).get("mods").at(0).get("p").get("f2").str() == "fold", "and opens again with it");
+  for (const char* t : {"Random", "Steps", "Envelope"}) {
+    hit(P(), "add a modulator");
+    a.pick(t);
+    a.settle(1);
+    E()->addPid("f:ta:f1:freq");
+    a.settle();
+    if (std::string(t) == "Envelope") { hit(E(), "Loop: attack, decay and release again and again while the note is held. Loop, no sustain: attack, then decay down to nothing, again and again"); a.pick("Loop"); }
+    else { hit(E(), kTool); a.pick(std::string(t) == "Steps" ? "Smooth" : "Ripple"); hit(E(), kTool2); a.pick("Mirror"); }
+    a.settle(1);
+    a.png("move-" + std::string(t) + ".png");
+    fits(t);
+  }
+  D->openModulators("f1");
+  a.settle();
+  D->modulatorsView()->select(0);
+  a.settle(1);
+  a.png("move-tab.png");
+}
+
 void testMorph(const std::string& out, const std::string& file) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
@@ -2663,7 +2884,7 @@ void testWeb(const std::string& out, const std::string& file) {
 
 int main(int argc, char** argv) {
   std::string out = "extras-out", err;
-  bool pictures = false, floating = false, chain = false, sigil = false, weather = false, web = false, morph = false, tide = false;
+  bool pictures = false, floating = false, chain = false, sigil = false, weather = false, web = false, morph = false, tide = false, movement = false;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[++i];
     else if (std::string(argv[i]) == "--pictures") pictures = true;  // only the controls on the pictures
@@ -2672,6 +2893,7 @@ int main(int argc, char** argv) {
     else if (std::string(argv[i]) == "--sigil") sigil = true;  // only the Sigil modulator
     else if (std::string(argv[i]) == "--weather") weather = true;  // only the Weather modulator
     else if (std::string(argv[i]) == "--tide") tide = true;  // only the Tide modulator
+    else if (std::string(argv[i]) == "--movement") movement = true;  // only the tools, shapes and copies of the plain modulators
     else if (std::string(argv[i]) == "--web") web = true;  // only the Web modulator
     else if (std::string(argv[i]) == "--morph") morph = true;  // only the Morph pad
     else if (std::string(argv[i]) == "--engine") gEngine = std::atof(argv[++i]);
@@ -2690,7 +2912,8 @@ int main(int argc, char** argv) {
     fm::json::read(kSong, v, err);
     check(seed.openValue(v, "Extras") && seed.save(file, err), "the test song saves " + err);
   }
-  if (sigil || weather || web || morph || tide) {
+  if (sigil || weather || web || morph || tide || movement) {
+    if (movement) testMovement(out, file);
     if (sigil) testSigil(out, file);
     if (weather) testWeather(out, file);
     if (web) testWeb(out, file);
@@ -2713,7 +2936,7 @@ int main(int argc, char** argv) {
   }
   if (floating || (gEngine <= 0 && !chain)) testFloating(out);
   if (chain || (gEngine <= 0 && !floating)) testChainScroll(out);
-  if (chain || (gEngine <= 0 && !floating)) { testChainPlus(out); testCloseRow(out); }
+  if (chain || (gEngine <= 0 && !floating)) { testChainPlus(out); testCloseRow(out); testFold(out); }
   if (floating || chain) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
@@ -3826,6 +4049,7 @@ int main(int argc, char** argv) {
   if (gEngine <= 0) testWeather(out, file);
   if (gEngine <= 0) testWeb(out, file);
   if (gEngine <= 0) testTide(out, file);
+  if (gEngine <= 0) testMovement(out, file);
   if (gEngine <= 0) testPictureControls(out);
   if (gEngine <= 0) testShaperCurve(out);
   if (gEngine <= 0) testPicTools(out);

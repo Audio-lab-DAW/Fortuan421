@@ -1,5 +1,6 @@
 # Fortuan Native: the native C++ app with Skia (task NUI, stage 3 onwards). Builds native/app/ for Linux (headless checks,
-# PNGs), Windows x64 (Direct3D 12) and Mac (one universal app: Apple Silicon + Intel, Metal), runs each platform's checks,
+# PNGs; the window app with its packages),
+# Windows x64 (Direct3D 12) and Mac (one universal app: Apple Silicon + Intel, Metal), runs each platform's checks,
 # and on main publishes the app as the Latest release on its own tag 'fortuan-<version>-build<run>' (never a 'native-app-<run>' tag,
 # so the Electron app's updater never sees it).
 # A separate workflow from native-app.yml on purpose: a red preview build must never stop or mark the Electron app's
@@ -89,6 +90,8 @@ jobs:
         run: |
           build/fortuan_native_wintab_test --out nui-out/wintab | tee wintab.txt
           { echo "### Linux window tabs"; echo; echo '```'; tail -3 wintab.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Press again to close - the button, key or menu entry that opened a window closes it
+        run: build/fortuan_native_again_test --out nui-out/again
       - name: Glass windows - their switches in Settings, the song shows through, nothing is painted while nothing changes
         run: |
           build/fortuan_native_glass_test --out nui-out/glass | tee glass.txt
@@ -193,6 +196,10 @@ jobs:
         run: |
           build/fortuan_native_bench_test --out nui-out/bench --size all --scale 0.05 | tee bench.txt
           { echo "### Linux benchmark B1 (test clock)"; echo; echo '```'; grep -E '^(ok|FAIL|PASS)' bench.txt | tail -12; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: After Stop - what still falls and scrolls moves as smoothly as while the song plays (421Thalamus, wall clock)
+        run: |
+          build/fortuan_native_fluid_test --out nui-out/fluid --hz 60 | tee fluid.txt
+          { echo "### Linux after Stop"; echo; echo '```'; grep -E '^(ok|FAIL|PASS)' fluid.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Spectrum view and repair devices of audio clips (task NGP spectral)
         run: |
           build/fortuan_native_spectral_test --out nui-out/spectral | tee spectral.txt
@@ -390,6 +397,10 @@ jobs:
           build/fortuan_native_similar_test --out nui-out/similar | tee similar.txt
           { echo "### Linux similar sounds"; echo; echo '```'; grep -v '^ok' similar.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           grep -q "prints are old" similar.txt && echo "::warning title=similar/prints.json is old::make it again: fortuan_native_similar_test --out DIR --prints native/app/similar/prints.json" || true
+      - name: Typed search by sound (mel levels, word pieces, side file, ranking, the search with a stand-in model)
+        run: |
+          build/fortuan_native_sound_search_test --out nui-out/sound-search | tee sound-search.txt
+          { echo "### Linux typed search by sound"; echo; echo '```'; grep -v '^ok' sound-search.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Merged devices (mode switch, lanes and links go along)
         run: |
           set -o pipefail
@@ -429,6 +440,128 @@ jobs:
           path: nui-out/
           retention-days: 14
 
+  linux-app:
+    # the Linux window app and its packages. Built on Ubuntu 22.04, so that they run on every distribution from 2022 on
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    timeout-minutes: 130
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -q > /dev/null
+          apt-get install -y -q git curl ca-certificates unzip python3-pip ninja-build pkg-config g++-12 file \
+            libasound2-dev libfontconfig1-dev libcurl4-openssl-dev libdbus-1-dev libgl-dev libegl-dev libxkbcommon-dev \
+            libx11-dev libxext-dev libxcursor-dev libxfixes-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
+            libwayland-dev wayland-protocols libdecor-0-dev dpkg-dev rpm squashfs-tools xvfb libgl1-mesa-dri desktop-file-utils > /dev/null
+          pip3 install -q 'cmake>=3.28,<4'
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal > /dev/null
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Build
+        env:
+          CC: gcc-12
+          CXX: g++-12
+        run: |
+          SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 "$RUNNER_TEMP/skia")
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          cmake -S native/app -B build -G Ninja -DFN_LINUX_APP=ON -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk"
+          cmake --build build --target fortuan_native fortuan_linux_devices_test
+      - name: Packages (AppImage, deb, rpm)
+        run: |
+          tools/native-app/linux/package.sh build dist
+          cp build/fortuan_linux_devices_test dist/ && tar -C dist -czf dist/tree.tgz tree fortuan_linux_devices_test
+      - name: GPU and window check (Mesa's software driver)
+        run: |
+          mkdir -p nui-out/window
+          xvfb-run -a -s "-screen 0 1600x1000x24" dist/tree/usr/bin/fortuan --selftest nui-out/gpu
+          xvfb-run -a -s "-screen 0 1600x1000x24" timeout 90 dist/tree/usr/bin/fortuan --selftest-window nui-out/window
+          { echo "### Linux app"; echo; echo '```'; cat nui-out/gpu/summary.json nui-out/window/window.json; ls -la dist; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          ! grep -q error nui-out/window/window.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: fortuan-native-linux-app
+          path: dist/Fortuan-Native-linux-x64.*
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: linux-app-tree
+          path: dist/tree.tgz
+          retention-days: 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-native-linux-app-checks
+          path: nui-out/
+          retention-days: 14
+
+  linux-packages:
+    # the Flatpak and the Snap out of the same program, then every package installed and started
+    needs: linux-app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: '*linux-app{,-tree}'
+          merge-multiple: true
+          path: dist
+      - name: Tools
+        run: |
+          tar -C dist -xzf dist/tree.tgz
+          sudo apt-get update -q > /dev/null && sudo apt-get install -y -q flatpak xvfb libgl1-mesa-dri > /dev/null
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Sound cards and controllers that come and go (the kernel's stand-ins for a card with several outputs and for a Push)
+        run: |
+          bad=0; tools/native-app/linux/devices-check.sh dist/fortuan_linux_devices_test devices.txt || bad=1
+          { echo "### Linux sound cards and controllers"; echo; echo '```'; cat devices.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $bad
+      - name: Flatpak
+        if: ${{ !cancelled() }}
+        run: tools/native-app/linux/flatpak.sh dist/tree dist/Fortuan-Native-linux-x64.flatpak
+      - name: Snap
+        if: ${{ !cancelled() }}
+        run: |
+          cp -r tools/native-app/linux/snap snap && cp -r dist/tree tree
+          sudo snap install lxd > /dev/null 2>&1 || true
+          sudo lxd init --auto
+          sudo iptables -P FORWARD ACCEPT   # Docker's rules keep the build machine offline otherwise
+          sudo snap install snapcraft --classic
+          sudo snapcraft pack --output Fortuan-Native-linux-x64.snap
+          sudo chown "$USER" Fortuan-Native-linux-x64.snap && mv Fortuan-Native-linux-x64.snap dist/
+      - name: Every package, installed and started
+        if: ${{ !cancelled() }}
+        run: |
+          D="$PWD/dist"; mkdir -p out ~/fnout; bad=""
+          chmod +x "$D/Fortuan-Native-linux-x64.AppImage"   # a download is never allowed to start by itself
+          try() { local n=$1; shift; mkdir -p ~/fnout/$n; xvfb-run -a -s "-screen 0 1600x1000x24" timeout 120 "$@" --selftest-window ~/fnout/$n || true
+                  echo "$n: $(cat ~/fnout/$n/window.json 2>/dev/null || echo 'did not start')" | tee -a out/packages.txt
+                  grep -q '"fps"' ~/fnout/$n/window.json 2>/dev/null || bad="$bad $n"; }
+          sudo apt-get install -y -q "$D/Fortuan-Native-linux-x64.deb" > /dev/null; try deb fortuan; sudo apt-get remove -y -q fortuan > /dev/null
+          try appimage env APPIMAGE_EXTRACT_AND_RUN=1 "$D/Fortuan-Native-linux-x64.AppImage"
+          flatpak install --user -y --noninteractive "$D/Fortuan-Native-linux-x64.flatpak" > /dev/null; try flatpak flatpak run com.fortuan.Fortuan
+          sudo snap install --dangerous "$D/Fortuan-Native-linux-x64.snap"; try snap snap run fortuan
+          docker run --rm -v "$D:/d:ro" fedora:43 bash -c 'dnf install -y -q /d/Fortuan-Native-linux-x64.rpm xorg-x11-server-Xvfb mesa-dri-drivers > /dev/null 2>&1; mkdir /o; Xvfb :9 -screen 0 1600x1000x24 & sleep 3; DISPLAY=:9 timeout 120 fortuan --selftest-window /o >&2; cat /o/window.json' > rpm.json || true
+          echo "rpm: $(cat rpm.json)" | tee -a out/packages.txt; grep -q '"fps"' rpm.json || bad="$bad rpm"
+          { echo "### Linux packages"; echo; echo '```'; cat out/packages.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ -z "$bad" ] || { echo "::error title=Linux packages::did not start:$bad"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-native-linux-store
+          path: |
+            dist/Fortuan-Native-linux-x64.flatpak
+            dist/Fortuan-Native-linux-x64.snap
+          retention-days: 30
+
   windows:
     runs-on: windows-2025
     timeout-minutes: 110
@@ -461,6 +594,7 @@ jobs:
           bad=""   # every test runs, so that one run shows all that fails; any of them fails the job
           build/Release/fortuan_native_frame_test.exe --out nui-out/frame || bad="$bad frame"
           build/Release/fortuan_native_wintab_test.exe --out nui-out/wintab || bad="$bad wintab"
+          build/Release/fortuan_native_again_test.exe --out nui-out/again || bad="$bad again"
           build/Release/fortuan_native_glass_test.exe --out nui-out/glass || bad="$bad glass"
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
@@ -516,6 +650,7 @@ jobs:
           build/Release/fortuan_native_live_mix_test.exe --out nui-out/live-mix || bad="$bad live-mix"
           build/Release/fortuan_native_splice_test.exe --out nui-out/splice || bad="$bad splice"
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
+          build/Release/fortuan_native_sound_search_test.exe --out nui-out/sound-search || bad="$bad sound-search"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           build/Release/fortuan_native_autoed_test.exe --out nui-out/autoed || bad="$bad autoed"
@@ -798,8 +933,9 @@ jobs:
           retention-days: 14
 
   publish:
-    needs: [linux, windows, mac]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish)
+    needs: [linux, windows, mac, linux-packages]
+    # a Linux package that fails keeps nobody else's update back: then the release has none
+    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.mac.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -808,6 +944,12 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           pattern: fortuan-native-{mac,windows}
+          merge-multiple: true
+          path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        if: needs.linux-packages.result == 'success'
+        with:
+          pattern: fortuan-native-linux-{app,store}
           merge-multiple: true
           path: dist
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
@@ -834,12 +976,13 @@ jobs:
           B="Fortuan $V, the native C++ app with 421Thalamus inside. The web app and the Electron shell are gone since 21 Dec, and so are their releases.
           Mac (Apple Silicon and Intel): download Fortuan-Native-mac-universal.zip, unzip, move Fortuan Native.app to Applications (replace any older Fortuan Native.app), then right-click it > Open the first time (it is not notarized).
           Windows: unzip Fortuan-Native-windows-x64.zip, run Fortuan Native.exe (SmartScreen: More info > Run anyway).
+          Linux (64-bit PC): Fortuan-Native-linux-x64.AppImage runs on every distribution (allow it to run as a program, then open it); .deb is for Ubuntu, Debian and Mint, .rpm for Fedora and openSUSE, and there are a .flatpak and a .snap.
           Commit ${GITHUB_SHA::10}, run ${{ github.run_id }}."
           # what the installed app reads to find this build (native/app/frame/updater.h): always from releases/latest
           python3 src/tools/native-app/make_manifest.py --version "$V" --build "${{ github.run_number }}" --base "https://github.com/$LINK_REPO/releases/download/$T" \
             --mac dist/Fortuan-Native-mac-universal.zip --win dist/Fortuan-Native-windows-x64.zip --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
           # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
-          gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip dist/fortuan-native-manifest.json --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
+          gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip dist/fortuan-native-manifest.json $(ls dist/Fortuan-Native-linux-x64.* 2>/dev/null) --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
           # the builds this one replaces move into the one release "Older versions", for Revert to older version in the app
           python3 src/tools/native-app/keep_older.py --repo "$GH_REPO" --link-repo "$LINK_REPO" --new "$T" || echo "::warning title=Older versions::not updated this time"
           # Ilja 21 Dec: every other old release is deleted (Electron/web app native-app-*, v*, lab tests), so the page shows one app;

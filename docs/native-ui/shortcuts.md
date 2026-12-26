@@ -70,7 +70,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | Option+Shift+F on the Mac, Ctrl+Shift+F on Windows | Follow the playhead | Live |
 | Ctrl+Cmd+F on the Mac, F11 on Windows | Full screen | Live |
 | Cmd+K (also Cmd+Enter) | Command palette | Fortuan (Bitwig: Ctrl+Enter) |
-| Cmd+/, Shift+/, F1, F6 | Shortcuts window, key sheet, Tutorial mode, next area | Fortuan |
+| Cmd+/, Shift+/, F1, F6 | Shortcuts window, key sheet, Point at things, next area | Fortuan |
 
 ## In the arrangement
 
@@ -89,13 +89,16 @@ the Bitwig Studio user guide and its shortcut lists.
 | B (also 3) | Draw tool | Live (Bitwig: 3) |
 | 1, 2, 4, 5 | Pointer, time range, eraser, scissors | Bitwig |
 | T | Mouse tools menu | Fortuan |
-| Cmd+T while a marquee is drawn (or double-click in it) | Transform: handles on the marquee | Photoshop |
-| Cmd held on a handle | Slant a side, the top or the bottom; squeeze a corner | Photoshop |
+| Cmd+T with a marquee or selected clips (or double-click in a marquee) | Transform: its handles on or off, or a marquee with handles around the clips. With neither: a new audio track. Cmd+Shift+A and the Track menu still make an audio track | Photoshop |
+| Cmd held on a handle | Slant a side, the top or the bottom; squeeze a corner (the diamonds do it without a key) | Photoshop |
+| Shift held on a handle or a side of the marquee | Finer and off the grid | Photoshop |
+| Alt held on a handle or a side of the marquee | Both sides at once | Photoshop |
 | Alt+D | Marquee: copy it and change it again | Photoshop (Transform Again) |
 | Alt+Space | Marquee: play only what is in it | - |
 | Space held while a marquee is drawn | Move it instead of growing it | Photoshop |
 | Shift+W | Warp tool | Fortuan (W is Fit width in Live) |
 | Hold a tool's key | That tool only while the key is down: for a short move, or longer than half a second. A tap switches | Bitwig |
+| Hold a key you put a tool on (Settings > Shortcuts > Mouse tools) | That tool only while the key is down, without any timing; a tap does nothing, and the key's command waits until the tool is off it | Fortuan |
 | Y | Listen tool: press on a clip to hear only it; on the ruler or empty ground, pull the song's sound back and forth | Fortuan |
 | Cmd+E held, then Up or Down (or drag) | Chop into 2, 3, 4, 6, 8 ... equal pieces | Live 12 |
 | R | Reverse the selected audio clips | Live |
@@ -178,7 +181,7 @@ Every key can still be changed in Help > Keyboard Shortcuts.
 
 ## Left out
 
-- F1 to F8 as track activators (Live): F1 is Tutorial mode and F6 the next area.
+- F1 to F8 as track activators (Live): F1 is Point at things and F6 the next area.
 - Cmd+Alt+P, plug-in windows (Live): no command for it yet.
 - Cmd+E and Cmd+J on notes (chop, join), K (highlight scale): the note editor has no such commands yet.
 - Copy time has no key: Cmd+Shift+C is Capture, as in Live 12.

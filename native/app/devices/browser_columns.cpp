@@ -252,6 +252,7 @@ bool ColumnsView::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (const int phase = fGrab.step(e)) { if (onDrag) onDrag(fHeld, phase, {e.x, e.y}); return true; }
+  if (std::exchange(fGrab.let, false) && onLet) onLet();
   int l = -1, i = -1;
   const bool in = hit(p, l, i);
   if (!in) l = i = -1;
@@ -314,7 +315,7 @@ std::string ColumnsView::helpAt(SkPoint p, SkRect* area) const {
   if (edge(p.x()) >= 0) return "Drag it: the columns get wider or narrower";
   if (!hit(p, l, i)) return "";
   if (area) *area = row(l, i);
-  return !help.empty() ? help : "Click shows what is in it, or what it is. Double-click uses it. The arrow keys go up, down, in and out";
+  return !help.empty() ? help : "Click opens it and tries a device on the track, double-click keeps it. The arrow keys go up, down, in and out";
 }
 
 }  // namespace fn::dev

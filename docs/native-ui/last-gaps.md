@@ -43,16 +43,7 @@ DAWproject import/export, MIDI sync, signing, Lessons, Workshop.
 Test: `build/fortuan_native_ngp3_test --out DIR` (38 checks, about 2 s).
 
 ## Lessons (task NGP4)
-`native/app/lessons/`: the page's four lessons (A rolling bass, Sidechain kick and bass, A build with a filter sweep,
-Mixing a drop) on the open song. `help.lessons` opens the list (progress per lesson); `lm.<id>` starts one. A card at the
-bottom right shows the step, its text and a live line with the numbers the check looks at (tempo, notes on the 16ths,
-Decay against a 16th, pump depth and release, the master peak of the last 3 s, the written automation line). Checks run
-every 0.15 s through the card's `wakeAt` (no timer of its own); a passed step goes on after 1.3 s. "Do it for me" is
-one undo step; Back, Skip step and Close run on the card's next wake (never inside the button's own click). Progress is
-kept in the settings (`lessons.progress`). Tracks are found by name (Kick, Bass) or preset; sections by name (Build or
-Rise, Drop or Peak). The master peak comes from the arrangement's meters (`@master`, chained onto `onMeters`).
-
-Test: `build/fortuan_native_lessons_test --out DIR` (45 checks, about 3 s).
+They are Tutorials since 26 Dec 2026, with ten new ones: [tutorials.md](tutorials.md).
 
 ## Workshop: Commands (task NGP5)
 `native/app/workshop/`: the Workshop's Commands tab (`view.commandsTab`). Every command with its key; Run, Key… (own

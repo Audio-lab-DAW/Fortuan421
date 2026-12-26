@@ -14,6 +14,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "mixer/blind.h"
 #include "platform/platform.h"
@@ -33,7 +34,7 @@ constexpr float kFanLine = 14;                      // the row of Bass mono unde
 constexpr double kBassLo = 40, kBassHi = 600;       // the ends of its line
 constexpr double kListen = 3;                       // Auto gain listens for so many seconds of sound
 constexpr double kAimAverage = -18, kAimPeak = -6;  // and aims at this average, with no peak over that
-constexpr SkColor kMute = 0xffd9a52b, kSolo = 0xff3b9be0, kRecord = 0xffd8404a;  // colour: the states' own, as in the track headers
+constexpr SkColor kMute = 0xffd9a52b, kSolo = 0xff3b9be0, kRecord = 0xffd8404a, kMonitor = 0xfff0962f;  // colour: the states' own, as in the track headers
 constexpr SkColor kAutomation = 0xffff6b5e;         // colour: the red dot of every automated dial
 
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
@@ -351,7 +352,7 @@ void TrackStrip::place() {
       if (q.what == Keys) {
         std::vector<Part> ps = {Mute, Solo};
         if (!group && !ret) ps.push_back(Rec);
-        if (audio) ps.push_back(Listen);
+        if (audio) ps.push_back(Input);
         const float one = (w - 4 * (ps.size() - 1)) / ps.size();
         for (size_t i = 0; i < ps.size(); ++i) fR[ps[i]] = SkRect::MakeXYWH(l + i * (one + 4), at.top(), one, at.height());
       } else if (q.what == Picture) {
@@ -359,7 +360,10 @@ void TrackStrip::place() {
         fR[Pan] = fan;
         fR[Width] = SkRect::MakeXYWH(r - 34, at.top(), 34, 23);
         fR[BassMono] = SkRect::MakeLTRB(l, at.bottom() - kFanLine, r, at.bottom());
-      } else if (q.what == From) fR[Input] = at;
+      } else if (q.what == From) {  // the headphones, then three tabs
+        const float from = at.left() + 17, one = (at.right() - 1 - from) / 3;
+        for (int i = 0; i < 3; ++i) fR[MonOff + i] = SkRect::MakeLTRB(std::round(from + i * one), at.top() + 1, std::round(from + (i + 1) * one) - 1, at.bottom() - 1);
+      }
       else if (q.what == Trim) {
         fR[Gain] = SkRect::MakeLTRB(l, at.top(), r - 51, at.bottom());
         fR[AutoGain] = SkRect::MakeLTRB(r - 48, at.top(), r - 20, at.bottom());
@@ -927,7 +931,7 @@ void TrackStrip::click(Part p, SkPoint at, uint32_t mods) {
     case Mute: if (onToggle) onToggle("mute"); break;
     case Solo: if (onToggle) onToggle(mods & kPrimary ? "soloOther" : "solo"); break;
     case Rec: if (onRecord) onRecord(mods & kPrimary); break;
-    case Listen: if (onListen) onListen(); break;
+    case MonOff: case MonAuto: case MonIn: if (onListen) onListen(p - MonOff); break;
     case Phase: if (onKey) onKey("phase", fm::Value::boolean(!fPhase)); break;
     case AutoGain: {
       const bool on = !fAuto.on;
@@ -1008,7 +1012,9 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
         "Volume. Drag anywhere, it never jumps to the pointer. Double-click: 0 dB. Shift: fine",
         "Volume in dB. Drag, or click it to type a number",
         "Mute", "Solo", "Record (F9)",
-        "Hear the input through this track: off, auto (while the track is armed), always",
+        "Input monitor off: the input is not heard through this track. Right-click: pick from a list",
+        "Auto: the input is heard while the track is armed and stopped or recording. Lit when you are hearing it. Right-click: pick from a list",
+        "In: the input is always heard through this track. Right-click: pick from a list",
         "Pan. Drag sideways, double-click: the middle. The bright shape is the sound as it is now. Right-click: split it into a left and a right place",
         "Width. Drag a side of the fan or the number: 0 % is mono, 100 % is as it was recorded, orange is wider than that. Double-click: 100 %",
         "Bass mono: below this frequency left and right play the same bass, so the low end stays solid on a club system. Click: on / off. Drag: the frequency",
@@ -1044,7 +1050,7 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
     flush();
     if (h == Name || (h == Slim && fSlim)) { if (onPick) onPick(); return true; }
     if (h == Rec && onArmMenu) { onArmMenu(at); return true; }
-    if (h == Listen && onListenMenu) { onListenMenu(at); return true; }
+    if (h >= MonOff && h <= MonIn && onListenMenu) { onListenMenu(at); return true; }
     if (h == Out && onOut) { onOut(at); return true; }
     if (h == Input && onInput) { onInput(at); return true; }
     if ((h == A || h == B) && window()) {
@@ -1203,15 +1209,17 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
   const bool arm = shows(Rec) && armed && armed();  // the lamp and the face read the same state
-  const int mon = shows(Listen) && listens ? listens() : 0;
+  const int mon = shows(MonOff) && listens ? listens() : 0;
+  const bool heard = mon == 2 || (mon == 1 && hears && hears());
   const Part plays = !fFxOn && fHasFx ? Dry : fB ? B : A;
   if (fMute) lit.lamp(rect(Mute), kMute);
   if (fSolo) lit.lamp(rect(Solo), kSolo);
   if (arm) lit.lamp(rect(Rec), kRecord);
-  if (mon == 2) lit.lamp(rect(Listen), th.onTop);
+  if (heard) lit.lamp(rect((Part)(MonOff + mon)), kMonitor);
   if (fPhase) lit.lamp(rect(Phase), th.onTop);
   if (fAuto.on) lit.lamp(rect(AutoGain), th.onTop);
   if (live) lit.lamp(rect(plays), th.onTop);
+  if (live && fHasFx && even && even()) lit.lamp(rect(Even), th.onTop);  // "=": on, so it shines like A and B beside it (Ilja, 26 Dec 2026)
   for (int i = 0; i < sends(); ++i) if (fSends[(size_t)i].pre) lit.lamp(rect((Part)(Pre0 + i)), th.onTop);
   if (fMaster) for (int i = 0; i < 3; ++i) if (checkOn && checkOn(i)) lit.lamp(rect((Part)(CheckMono + i)), th.warn);
   if (fLamp > 0 && !fSlim) lit.lamp(SkRect::MakeLTRB(fLevel.left(), fLevel.bottom() - fLamp * kLampStep, fLevel.right(), fLevel.bottom()), col);
@@ -1246,15 +1254,26 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
     cap(lit, c, x, r, "", arm, hot(Rec), !live, kRecord);
     c->drawCircle(r.centerX(), r.centerY(), 3.7f, fill(!live ? th.dis : arm ? SK_ColorWHITE : litColor(th, kRecord)));
   }
-  if (const SkRect r = rect(Listen); !r.isEmpty()) {  // headphones; on Auto they stand in the accent, always on the key is lit
-    cap(lit, c, x, r, "", mon == 2, hot(Listen), false);
-    const SkColor k = mon == 2 ? inkOn(litColor(th, 0)) : mon == 1 ? th.accent : th.ink;
-    const float cx = r.centerX(), cy = r.centerY();
-    SkPath p;
-    p.addArc(SkRect::MakeLTRB(cx - 4, cy - 3.6f, cx + 4, cy + 4.4f), 180, 180);
-    c->drawPath(p, stroke(k, 1.3f));
+  if (const SkRect first = rect(MonOff); !first.isEmpty()) {  // headphones and Off | Auto | In: the tab is lit while the input is heard
+    const SkRect in = rect(MonIn), w = SkRect::MakeLTRB(first.left() - 1, first.top() - 1, in.right() + 1, in.bottom() + 1);
+    c->drawRRect(cornered(w, 3), fill(th.well));
+    lit.screen(w, 2);
+    const float cx = first.left() - 9, cy = first.centerY();
+    const SkColor k = heard ? litColor(th, kMonitor) : th.lab;
+    SkPathBuilder arc;
+    arc.addArc(SkRect::MakeLTRB(cx - 4, cy - 3.6f, cx + 4, cy + 4.4f), 180, 180);
+    c->drawPath(arc.detach(), stroke(k, 1.3f));
     bar(c, cx - 5, cy + 0.2f, 2.2f, 3.8f, k);
     bar(c, cx + 2.8f, cy + 0.2f, 2.2f, 3.8f, k);
+    static const char* names[3] = {"Off", "Auto", "In"};
+    for (int i = 0; i < 3; ++i) {
+      const SkRect r = rect((Part)(MonOff + i));
+      // the chosen tab: lit while heard; Off, and Auto that waits, only stand out
+      const bool sel = mon == i, on = sel && heard;
+      cap(lit, c, x, r, "", sel, hot((Part)(MonOff + i)), false, on ? kMonitor : th.btnTopHi, 10);
+      const SkColor ink = on ? inkOn(litColor(th, kMonitor)) : sel && i == 1 ? litColor(th, kMonitor) : sel ? th.ink : th.lab;
+      txt(c, x, names[i], r.centerX(), r.centerY(), 10, ink, kMiddle, r.width() - 2, true);
+    }
   }
   if (fSlim) return;
   if (fMaster) drawMaster(c, x, lit);
@@ -1272,9 +1291,8 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
   if (fMaster) return;
   if (const SkRect r = rect(Input); !r.isEmpty()) {
     cap(lit, c, x, r, "", false, hot(Input), false);
-    const float w = txt(c, x, "From", r.left() + 6, r.centerY(), 10.5f, th.lab);
-    txt(c, x, "Input " + (input ? input() : std::string("1")), r.left() + 11 + w, r.centerY(), 10.5f, th.ink, kLeft, r.width() - w - 26);
-    drop(c, r.right() - 7, r.centerY(), th.lab);
+    txt(c, x, input ? input() : std::string("1"), r.centerX() - 4, r.centerY(), 10, th.ink, kMiddle, r.width() - 11);
+    drop(c, r.right() - 6, r.centerY(), th.lab);
   }
   if (const SkRect r = rect(Gain); !r.isEmpty()) {
     const float v = (float)(trim() + 24) / 48;

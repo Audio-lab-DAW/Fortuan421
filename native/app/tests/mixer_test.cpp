@@ -875,6 +875,7 @@ int main(int argc, char** argv) {
       settle(1);
       check(pan->clouds() == 0, nm + ": after the sound the afterglow fades out");
     }
+    settle(2.2);  // the peak lines come down by themselves
     int n = 0;
     for (int i = 0; i < 30; ++i) n += frame();
     check(n == 0, "and the Mixer rests (" + std::to_string(n) + " frames)");
@@ -2691,7 +2692,10 @@ int main(int argc, char** argv) {
       ui::MixerStrip* s = M->strips()[1];
       auto drawn = [&] { return pic == ui::MixerOpts::kWave || pic == ui::MixerOpts::kSgram ? s->historyView()->frames : s->picView()->frames; };
       const int n = drawn();
-      for (int i = 0; i < 30; ++i) {
+      // (Punch stands rightly while the simulated song is at the top of its slow swell: held hit, settled body. It gets a
+      // second and a half, longer than that; one that is stuck draws nothing in that time either.)
+      const int looks = pic == ui::MixerOpts::kPunch ? 45 : 30;
+      for (int i = 0; i < looks; ++i) {
         song::Meter q;
         q.l = q.r = 0.3f + 0.01f * (i % 20);
         q.rms = q.l * 0.7f;

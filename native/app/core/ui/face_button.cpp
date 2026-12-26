@@ -1,5 +1,6 @@
 // Fortuan Native: the buttons of the flat design language (see face_button.h).
 #include "core/ui/face_button.h"
+#include "core/ui/materials.h"
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
@@ -27,7 +28,19 @@ void FaceButton::setBrief(bool on, float w) {
   fBrief = on;
   fBriefW = w;
   fLabel->setHidden(on);
-  if (on) width(w); else YGNodeStyleSetWidthAuto(node());
+  if (on) width(w); else if (fTight > 0) width(fTight); else YGNodeStyleSetWidthAuto(node());
+  room();
+  invalidate();
+}
+
+namespace { constexpr float kTightLeft = 23, kTightRight = 5; }
+
+float FaceButton::tightWidth() { return kTightLeft + fLabel->measure(1e5f, false, 0, false).width() + kTightRight; }
+
+void FaceButton::setTight(float w) {
+  if (w == fTight) return;
+  fTight = w;
+  if (!fBrief) { if (w > 0) width(w); else YGNodeStyleSetWidthAuto(node()); }
   room();
   invalidate();
 }
@@ -37,6 +50,13 @@ void FaceButton::room() {
   if (fBrief) {
     YGNodeStyleSetPadding(node(), YGEdgeLeft, 0);
     YGNodeStyleSetPadding(node(), YGEdgeRight, 0);
+    relayout();
+    return;
+  }
+  if (fTight > 0) {  // what is more than the least stands half at each side
+    const float more = std::max(0.f, (fTight - tightWidth()) / 2);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, kTightLeft + more);
+    YGNodeStyleSetPadding(node(), YGEdgeRight, kTightRight + more);
     relayout();
     return;
   }
@@ -56,7 +76,7 @@ SkColor FaceButton::ink(const Theme& t) const {
 void FaceButton::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const Theme& t = x.th;
-  const float cx = fBare || fBrief ? b.centerX() : 16.f;
+  const float cx = fBare || fBrief ? b.centerX() : fTight > 0 ? 12 + std::max(0.f, (fTight - const_cast<FaceButton*>(this)->tightWidth()) / 2) : 16.f;
   if (!flatNow()) {
     Button::paint(c, x);
     if (fPic) picture(c, {cx, b.centerY()}, !enabled() ? t.dis : fOn ? SK_ColorWHITE : fCol ? mix(fCol, t.btnInk, 0.8f) : t.btnInk);
@@ -64,6 +84,11 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
   }
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
   const float rad = t.radius + 1;
+  // on = a lamp, where on fills its face (a tab has a line, a tick box its tick). Main is always blue: an action, not a state
+  const bool chip = fFace == Choice || (fFace == Tick && fBrief);
+  Lit lit(this, c, x);
+  if (fOn && (chip || fFace == Drop)) lit.lamp(chip ? b.makeInset(2, 2) : b, t.accentFill);
+  lit.ready();
   switch (fFace) {
     case Tab:
       if (hot && !fOn) box(c, b, rad, withAlpha(t.ink, down ? 0.1f : 0.06f));
@@ -71,11 +96,13 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
     case Choice:
       if (fOn) box(c, b.makeInset(2, 2), t.radius, hot ? mix(t.accentFill, SK_ColorWHITE, 0.92f) : t.accentFill);
       else if (hot) box(c, b.makeInset(2, 2), t.radius, withAlpha(t.ink, down ? 0.12f : 0.07f));
+      if (fOn) lit.edge(b.makeInset(2, 2), t.radius, true);
       break;
     case Tick:
       if (fBrief) {  // no room for the box: the picture on the chosen colour
         if (fOn) box(c, b.makeInset(2, 2), t.radius, hot ? mix(t.accentFill, SK_ColorWHITE, 0.92f) : t.accentFill);
         else if (hot) box(c, b.makeInset(2, 2), t.radius, withAlpha(t.ink, down ? 0.12f : 0.07f));
+        if (fOn) lit.edge(b.makeInset(2, 2), t.radius, true);
         picture(c, {cx, b.centerY()}, fOn ? t.onAccent : ink(t));
         return;
       }
@@ -85,11 +112,12 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
     case Drop: {
       const bool blue = fFace == Main || fOn;
       box(c, b, rad, mix(blue ? t.accentFill : t.strip, down ? SK_ColorBLACK : SK_ColorWHITE, down ? 0.88f : hot ? 0.93f : 1.f));
+      lit.edge(b, rad, blue);
       break;
     }
     case Key: break;
   }
-  if (fPic) picture(c, {cx, b.centerY()}, fCol && enabled() ? fCol : ink(t));
+  if (fPic) picture(c, {cx, b.centerY()}, fCol && enabled() ? fCol : fG.solid && enabled() ? t.ink : ink(t));  // (a logo keeps its own white)
   if (fFace == Drop && !fBrief) {
     const float ax = b.right() - 12, ay = b.centerY() + 1.5f;
     SkPathBuilder a;

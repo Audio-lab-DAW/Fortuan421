@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
 #include "fn_version.h"
 #include "arrange/live_icons.h"
+#include "core/ui/anim.h"
+#include "core/ui/glass_windows.h"
 #include "core/ui/notice_heard.h"
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
@@ -28,6 +30,7 @@
 
 #include "bench/b1.h"
 #include "ease/ease.h"
+#include "ease/holds.h"
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "plugins/pic_keeper.h"
@@ -93,6 +96,53 @@ class OverFrame : public ui::View {
   bool key(const KeyEvent& e) override { return keys && !keys->hidden() && keys->key(e); }
   bool keyUp(const KeyEvent& e) override { return keys && !keys->hidden() && keys->keyUp(e); }
 };
+// Where a glass Browser stands: over the tracks and the devices instead of beside them (Ilja, 26 Dec 2026: "it goes over it
+// because it's glass"). It slides in from the left edge.
+class SideOver : public ui::View {
+ public:
+  SideOver() {
+    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    clips = overGlass = coversMeters = true;
+    outset = 0;
+    setHidden(true);
+  }
+  std::string describe() const override { return "browser over the song"; }
+  bool hitSelf(SkPoint) const override { return false; }
+  void covers(std::vector<SkRRect>& out) const override {
+    for (auto& k : children()) if (!k->hidden()) k->covers(out);
+  }
+  void place(const SkRect& r) {
+    if (r == fAt) return;
+    fAt = r;
+    YGNodeStyleSetPosition(node(), YGEdgeLeft, r.left());
+    YGNodeStyleSetPosition(node(), YGEdgeTop, r.top());
+    width(r.width()).height(r.height());
+    relayout();
+  }
+  void come(ui::View* glass) {  // from outside the window to its place
+    fGlass = glass;
+    fIn.w.jump(0); fIn.to = 0;
+    fIn.aim(1, 0.17);
+    move(0);
+    animate();
+  }
+  bool tick(double t) override {
+    const bool runs = fIn.step(t);
+    move(t);
+    return runs;
+  }
+
+ private:
+  void move(double t) {
+    const float v = fIn.at(t);
+    scrollOff.fX = -std::round((1 - v) * fAt.width());
+    if (fGlass && ui::View::alive(fGlass)) fGlass->slides = v < 1;
+    invalidate();
+  }
+  SkRect fAt = SkRect::MakeEmpty();
+  ui::Glide fIn;
+  ui::View* fGlass = nullptr;
+};
 // the undo history window (stage 14) over the open song's store (stage 2)
 class SongHistory : public frame::HistoryModel {
  public:
@@ -130,10 +180,16 @@ class SongHistory : public frame::HistoryModel {
 };
 
 // a device of songNotesFx (model/scene.h) that asks for the song's key: every source but its own scale and "any note"
-bool songNotesInKey(const fm::Value& p) { const auto src = p.get("src").str(); return src != "scale" && src != "off" && src != "semi"; }
+bool songNotesInKey(const fm::Value& p) {
+  const auto src = p.get("src").str(), type = p.get("preset").str();
+  auto on = [&](const char* k) { return p.get(k).isNum() && p.get(k).num() > 0; };
+  if (type == "venom" ? !on("aks") && !on("bks") : type == "wtab" && !on("ust")) return false;  // only their unison in steps of the key asks
+  return src != "scale" && src != "off" && src != "semi";
+}
 // a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
 // back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
 bool keystoneInKey(const fm::Value& f) {
+  if (f.get("type").str() == "filter2" && f.get("p").get("model").str() != "ring") return false;  // only its Ring in key listens to the key
   if (fm::scene::songNotesFx(f.get("type").str())) return songNotesInKey(f.get("p"));
   const fm::Value p = f.get("p");
   // Tide: its bands on the song's notes; Tide Notes: its melody
@@ -155,8 +211,8 @@ bool usesProjectKey(const song::Song& s) {
     if (fm::Value I = T.at(i).get("inst"); I.get("preset").str() == "vxsyn" && (I.get("key").str().empty() || I.get("key").str() == "project")) return true;
     if (fm::Value I = T.at(i).get("inst"); fm::scene::songNotesFx(I.get("preset").str()) && songNotesInKey(I)) return true;
     if (fm::Value I = T.at(i).get("inst"); bodyInKey(I.get("preset").str(), I)) return true;
-    fm::Value M = T.at(i).get("mods");  // a Tide modulator that goes in key
-    for (size_t k = 0; k < M.size(); ++k) if (M.at(k).get("type").str() == "tide" && M.at(k).get("p").get("key").isBool() && M.at(k).get("p").get("key").boolean()) return true;
+    fm::Value M = T.at(i).get("mods");  // a modulator that goes in key
+    for (size_t k = 0; k < M.size(); ++k) if (M.at(k).get("type").str() == "tide" && M.at(k).get("p").get("key").isBool() && M.at(k).get("p").get("key").boolean()) return true; else if (song::modKeyed(M.at(k)) == 1) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k) {
       if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq") && F.at(k).get("p").get("scale").str() == "project") return true;
@@ -365,7 +421,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     else while (s->history().undoSteps().size() > *from && fArr->undoRedo(false)) {}
   };
   // the preset wheel: all presets heard in one visit are one undo step, and Esc takes that step back
-  fDevices->presetStep = [this, mine = std::make_shared<size_t>(0), had = std::make_shared<size_t>(0)](int phase) {
+  auto oneStep = [this] { return [this, mine = std::make_shared<size_t>(0), had = std::make_shared<size_t>(0)](int phase) {
     song::Song* s = fArr->song();
     if (!s) return false;
     const size_t n = s->history().undoSteps().size();
@@ -375,7 +431,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     else if (phase == 2) { s->amendNext(false); if (!ours) *mine = n == *had + 1 ? n : 0; }
     else if (phase == 3) { *mine = 0; return ours && fArr->undoRedo(false); }
     return true;
-  };
+  }; };
+  fDevices->presetStep = oneStep();
+  fDevices->tryStep = oneStep();  // the same for devices tried in the Browser
   dev::setPicSample([this](const std::string& id) -> const std::vector<int16_t>* {  // the Sampler draws the song's own audio
     song::Song* s = fArr ? fArr->song() : nullptr;
     if (!s) return nullptr;
@@ -455,6 +513,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (fSet) fSet->screenChanged();
     if (fCtl) fCtl->hub().appChangedSoon();
     if (fFaces && fFacesOf != s->plugsOpened()) { fFaces->forget(); fBased.clear(); fFacesOf = s->plugsOpened(); }
+    fDevices->songOpened(s->plugsOpened());
     const fm::Value pins = s->viewValue("pins");
     fDevices->setPins(pins.isArr() ? pins : s->value().get("pins"));  // (a song of the web app has them in the song itself)
     dev::setPicTempo(s->bpm, s->tempo.on());  // Psy Bass and Fractal draw note lengths, dials are held to them
@@ -511,7 +570,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       if (cmds::addInstrumentTrackAtEnd(*this, d.type, &inst) >= 0) showDevices(true);
     });
   };
-  fDevices->sideHost = [this] { return fArr->sideRoom(); };
+  auto* sideOver = root->add<SideOver>();
+  fSideOver = sideOver;
+  fDevices->sideHost = [this]() -> ui::View* { return ui::glassPart("browser") ? fSideOver : fArr->sideRoom(); };
   fDevices->onSide = [this] { placeSide(); };
   fArr->onSamples = [this] {
     if (fDevices->browserShows()) { fDevices->closeBrowser(); return; }
@@ -592,7 +653,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return false;
   };
   fDevices->dropSounds = [soundDir](const std::string& f) { presetsounds::drop(soundDir, f); };
-  fArr->onCommand = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP2: + Audio / + Instrument
+  fArr->onCommand = [this](const std::string& id) { fFrame->cmds.tap(id); };  // task WLP2: + Audio / + Instrument
   // task NGP settings: more Settings rows, keyboard shortcuts, CPU box, What is new; Snap and Follow reach the arrangement
   frame::installMore(*fFrame, {[this](const std::string& s) { fArr->snap = s; fArr->snapChanged(); }, [this](bool on) { fArr->follow = on; fArr->frameStateChanged(); },
                                [this](const std::string& m, bool resume) { if (!m.empty()) fArr->followMode = m; fArr->followResume = resume; },
@@ -661,6 +722,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
   fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->onSilent = [this](const KeyEvent& e) {
+    const frame::CommandDef* c = fFrame->cmds.hit("arrange", e);
+    if (!c) c = fFrame->cmds.hit("", e);
+    if (!c) return false;
+    fUi.notify(frame::Registry::shortcutText(e.key, 0) + " has no note. While the keyboard piano is on, its keys are no shortcuts.", 0);
+    return true;
+  };
   fKeys->buttonRect = [this] { return fArr->keysButton(); };
   fKeys->apply(fFrame->prefs.text("keyboard.state"));
   fArr->pianoRoll()->newInstrument = [this](const char* type, const char* name, const char* label, const std::function<void(fm::Value&)>& more) {
@@ -789,6 +857,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
+  fArr->onHeard = [this] { fDevices->invalidate(); };
   fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
@@ -819,14 +888,21 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   fArr->onArmed = [this, monitor = fArr->onArmed] { if (monitor) monitor(); fDevices->invalidate(); };
   fArr->onHistory = [this](SkPoint at, int dir) {
-    if (fHist) frame::openHistory(fUi, *fHist, at, dir, [this] { fFrame->cmds.run("project.timeMachine"); });
+    if (fHist) frame::openHistory(fUi, *fHist, at, dir, [this] { fFrame->cmds.run("project.timeMachine"); },
+                                   at.y() < fUi.size().height() / 2 ? "Customise top row" : "Customise transport bar", [this] { fArr->moveButtons(); });
   };
   fArr->onTimeMachine = [this] { fFrame->cmds.run("project.timeMachine"); };
   // task WLP: the frame bars' buttons run the app's commands and show their checked states
-  fArr->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };
+  fArr->runCmd = [this](const std::string& id) { fFrame->cmds.tap(id); };  // a second press closes what the first opened
+  fUi.onBy = [this] { fArr->frameStateChanged(); };
+  fFrame->cmds.about = [this] {
+    std::string s = std::to_string(fArr->selTrack);
+    for (const std::string& c : fArr->sel) s += " " + c;
+    return s;
+  };
   {
     frame::CommandDef d;
-    d.id = "view.moveButtons"; d.title = "Move the buttons"; d.group = "View"; d.keywords = "customise transport bar top row rearrange drag gap shelf";
+    d.id = "view.moveButtons"; d.title = "Customise transport bar"; d.group = "View"; d.keywords = "move the buttons transport bar top row rearrange drag gap shelf";
     d.run = [this] { fArr->moveButtons(); };
     fFrame->cmds.add(std::move(d));
   }
@@ -840,7 +916,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->cmdOn = [this](const std::string& id) {
     const frame::CommandDef* d = fFrame->cmds.find(id);
-    return d && d->checked && d->checked();
+    return d && (d->checked ? d->checked() : fFrame->cmds.isOpen(id));
   };
   spectral::install(fFrame->cmds, fUi, fArr);  // task NGP: Spectrum view + repair of audio clips (audio.spectral*)
   midiwin::install(*fFrame, fUi, fArr);  // task NGP: Capture and Chord Match commands
@@ -890,7 +966,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->mixer()->impact.read = [this](std::map<std::string, song::Engine::TrackLoad>& out) { return fArr->engine().trackLoads(out); };
   fArr->mixer()->impact.gaps = [this] { return fArr->engine().dropouts(); };
   fArr->mixer()->freeze = [this](int t, bool on) { on ? cmds::freezeAsk(*this, {t}) : cmds::unfreezeTracks(*this, {t}); };
-  fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.run(id); };  // task WLP4: the Master's Fit to headroom
+  fArr->mixer()->runCmd = [this](const std::string& id) { fFrame->cmds.tap(id); };  // task WLP4: the Master's Fit to headroom
 
   // the Mixer as in the web app: a double-click on a channel or an effect goes to the devices; Mono, Dim and L/R
   fArr->mixer()->modeItems = [this](int track, const std::string& fx) { return fDevices->modeItemsOn(track, fx); };
@@ -1007,23 +1083,17 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("analyser.open", frame::Json(std::string("[]")));
   fArr->analysers.restore(fFrame->prefs.text("analyser.open"));
   fArr->analysers.onSave = [this](const std::string& s) { fFrame->prefs.set("analyser.open", frame::Json(s)); };
-  // the Visualizer: shown or not and where it sits are settings, its pictures and sizes are kept beside them
+  // the Visualizer's window: shown or not is a setting, its pictures and size are kept beside it
   {
     frame::Prefs& P = fFrame->prefs;
     P.define("visualizer", frame::Json(std::string("{}")));
     fArr->viz.restore(P.text("visualizer"));
-    auto apply = [this] {
-      if (fVizSet) return;  // our own change
-      frame::Prefs& P = fFrame->prefs;
-      if (P.flag("layout.viz")) fArr->viz.setDock(P.text("layout.vizDock"));
-      else { const std::string at = P.text("layout.vizDock"); fArr->viz.show(false); fArr->viz.placeAt(at); }
-    };
+    auto apply = [this] { if (!fVizSet) fArr->viz.show(fFrame->prefs.flag("layout.viz")); };  // fVizSet: our own change
     apply();
-    P.observe([apply](const std::string& id) { if (id == "layout.viz" || id == "layout.vizDock") apply(); });
+    P.observe([apply](const std::string& id) { if (id == "layout.viz") apply(); });
     fArr->viz.onChange = [this] {
       fVizSet = true;
       frame::Prefs& P = fFrame->prefs;
-      P.set("layout.vizDock", frame::Json(fArr->viz.state().dock));
       P.set("layout.viz", frame::Json(fArr->viz.state().on));
       P.set("visualizer", frame::Json(fArr->viz.save()));
       fVizSet = false;
@@ -1067,6 +1137,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   ease::installKeys(*this);          // task EASE: the key table, the palette's finders
   workshop::install(*this);          // task NGP5: Workshop commands tab, macros, own keys, My toolbar (last: sees every command)
+  ease::toolKeysToHolds(*this);
 }
 
 // stage 15: what analysis and AI may do to the song. Song changes other stages own are used when they exist
@@ -1085,6 +1156,7 @@ ai::SongBridge AppCore::songBridge() {
   b.openClip = [this] { return fArr->pianoRoll() && fArr->pianoRoll()->isOpen() ? fArr->pianoRoll()->clipId : std::string(); };
   b.noteKey = [this]() -> std::pair<int, int> { auto* r = fArr->pianoRoll(); return r ? std::pair{r->root, r->scale} : std::pair{0, 0}; };
   b.selectedNotes = [this] { auto* r = fArr->pianoRoll(); return r && r->isOpen() ? r->selected() : std::vector<int>(); };
+  b.notesRect = [this] { auto* r = fArr->pianoRoll(); return !r || !r->isOpen() ? SkRect::MakeEmpty() : r->inClip && r->canvas() ? r->canvas()->winRect() : r->winRect(); };
   b.play = [this](double beat) { fArr->play(beat); };
   b.stop = [this] { fArr->stop(); };
   b.chordSet = [this] { std::string n; auto* r = fArr->pianoRoll(); return r && r->chordSetNow ? r->chordSetNow(n) : std::vector<song::Song::LaneChord>(); };
@@ -1300,7 +1372,8 @@ void AppCore::wireStrip() {
   p->input = [this, at] { return fArr->inputOf ? fArr->inputOf(at()) : std::string("1+2"); };
   p->onInput = [this, at](SkPoint q) { if (fArr->onInputMenu) fArr->onInputMenu(at(), q); };
   p->listens = [this, at] { return fArr->monitorOf ? fArr->monitorOf(at()) : -1; };
-  p->onListen = [this, at] { if (fArr->onMonitor) fArr->onMonitor(at()); };
+  p->onListen = [this, at](int m) { if (fArr->onMonitorPick) fArr->onMonitorPick(at(), m); };
+  p->hears = [this, at] { return fArr->monitorHears && fArr->monitorHears(at()); };
   p->onListenMenu = [this, at](SkPoint q) { if (fArr->onMonitorMenu) fArr->onMonitorMenu(at(), q); };
   p->onArmMenu = [this, at](SkPoint q) { if (fArr->onArmMenu) fArr->onArmMenu(at(), q); };
   static constexpr ui::MixerStrip::Part kChecks[] = {ui::MixerStrip::Mono, ui::MixerStrip::Dim, ui::MixerStrip::Swap};
@@ -1457,6 +1530,7 @@ void AppCore::feedMeasures() {
 
 // the notes the shown instrument plays: its picture moves with them. The engine writes down only this one track's
 void AppCore::feedNotes() {
+  dev::Heard::rate = ui::MeterView::rateNow();  // the last notes ring out as smoothly as the levels fall
   song::Engine* e = &fArr->engine();
   std::string id;
   if (e && fArr->song() && fDevTrack >= 0 && fDevices->wantsNotes()) id = std::string(fArr->song()->value().get("tracks").at((size_t)fDevTrack).get("id").str());
@@ -1744,14 +1818,15 @@ void AppCore::browserRoom() {
 void AppCore::placeSide() {
   if (!fArr || !fOver) return;
   const float w = !fArr->hidden() ? fDevices->sideWidth() : 0;
-  fArr->setSideRoom(w);
+  const bool over = ui::glassPart("browser");  // glass: over the song, which stays where it is
+  fArr->setSideRoom(over ? 0 : w);
   bool beside = w > 0 && fDevices->parent() == fArrBottom && !fDevices->hidden();
   if (beside)  // the first in the foot, or the panel would end above what stands over them
     for (auto& k : fArrBottom->children()) {
       if (k.get() == fDevices) break;
       if (!k->hidden() && k->frame().height() > 0) beside = false;
     }
-  const float in = beside ? w / fArrBottom->fitScale() : 0;
+  const float in = beside && !over ? w / fArrBottom->fitScale() : 0;
   if (in != fSideIn) {
     fSideIn = in;
     YGNodeStyleSetMargin(fDevices->node(), YGEdgeLeft, in);
@@ -1763,7 +1838,17 @@ void AppCore::placeSide() {
     fOver->relayout();
     fUi.invalidateAll();
   }
-  if (w > 0) fDevices->setSideHeight(std::floor(fArr->sideRoom()->frame().height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0)));
+  if (over && w > 0) {
+    const SkRect at = fArr->sideRoom()->parent()->winRect();
+    const float h = std::floor(at.height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0));
+    static_cast<SideOver*>(fSideOver)->place(SkRect::MakeXYWH(at.left(), at.top(), w, h));
+    fDevices->setSideHeight(h);
+  }
+  if (fSideOver->hidden() != !(over && w > 0)) {
+    fSideOver->setHidden(!(over && w > 0));
+    if (over && w > 0) static_cast<SideOver*>(fSideOver)->come(fDevices->browser());
+  }
+  if (!over && w > 0) fDevices->setSideHeight(std::floor(fArr->sideRoom()->frame().height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0)));
 }
 
 void AppCore::showBrowserTab(int tab) {
@@ -1779,7 +1864,7 @@ void AppCore::showBrowserTab(int tab) {
 void AppCore::browserSounds() {
   smp::SamplesFeature* F = fSamples;
   dev::BrowserDrawer* B = fDevices->browser();
-  auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true);
+  auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true, &F->sound);
   smp::SampleBrowser* P = page.get();
   P->onMarks = [B] { B->marksChanged(); };
   auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };
@@ -1853,6 +1938,7 @@ void AppCore::engineReady() {
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
   if (fPresets) fPresets->pump();
+  if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
 }
@@ -2022,17 +2108,30 @@ bool AppCore::partKey(const KeyEvent& e) {
   return fFrame->cmds.run("live.part." + std::to_string((int)e.key - (int)Key::Num1 + 1));
 }
 
-void AppCore::key(const KeyEvent& e) {
+void AppCore::key(const KeyEvent& ev) {
+  KeyEvent e = ev;
   fComfort->input();
   if (fFillKey && !e.down && partKey(e)) return;
-  if (fUi.keyButton(e)) { syncClipDock(); return; }
-  if (heldKey && heldKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
-  // the key that switches the keyboard piano on switches it off again (M, as in Ableton Live): the piano never plays it
-  if (fKeys && e.down && !e.repeat && !fUi.keyCapture && !typing && fKeys->active())
-    if (const frame::CommandDef* c = fFrame->cmds.hit("", e); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
-  if (fKeys && !fUi.keyCapture && (!e.down || !typing) && fKeys->keyEvent(e)) return;
+  bool toPiano = fKeys && !fUi.keyCapture && (!e.down || !typing);
+  if (toPiano && e.down) {
+    if (fKeys->shiftRuns(e)) { e.mods &= ~kShift; toPiano = false; }  // the user lets Shift + a key be that key's shortcut
+    else if (fKeys->owns(e)) {  // before the tools on a held key, too
+      // the letter that switches the piano on (M, as in Ableton Live) is a note now: with Shift it switches it off
+      if ((e.mods & kShift) && !e.repeat) {
+        KeyEvent plain = e;
+        plain.mods &= ~kShift;
+        for (const KeyEvent& k : {e, plain})
+          if (const frame::CommandDef* c = fFrame->cmds.hit("", k); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
+      }
+      fKeys->keyEvent(e);
+      return;
+    }
+  }
+  if (fUi.keyButton(e)) { syncClipDock(); return; }
+  if (heldKey && heldKey(e)) return;
+  if (toPiano && fKeys->keyEvent(e)) return;
   if (partKey(e)) return;  // Live is on: 1 to 9 are the parts of the song
   const bool used = fUi.key(e);
   if (e.down) syncClipDock();
@@ -2055,7 +2154,16 @@ void AppCore::key(const KeyEvent& e) {
   if (e.key == Key::Q && !keyUsed(Key::Q, e.mods & (kShift | kAlt | kCtrl | kCmd))) command(Command::Quit);  // FL Studio's Ctrl+Q quantizes
 }
 
-void AppCore::text(const TextEvent& e) { fUi.text(e); }
+void AppCore::keysLost() {
+  fUi.keysLost();  // the press in the hand first: it ends with the tool it began with
+  if (heldLost) heldLost();
+  if (std::exchange(fFillKey, false) && fArr) fArr->setFill(false);
+}
+
+void AppCore::text(const TextEvent& e) {
+  if (heldText && heldText()) return;  // the letter of a key that is held for its tool
+  fUi.text(e);
+}
 
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
@@ -2114,7 +2222,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   fUi.notify(s, 1);
 }
 
-void AppCore::command(Command c) {
+void AppCore::command(Command c, bool byKey) {
   if (!menuEnabled(c)) return;
   if (fUi.keyCapture)  // the shortcuts window waits for a key: the menu bar's key goes there, it runs nothing
     for (const MenuItem& it : menuItems(menusNow()))
@@ -2135,22 +2243,26 @@ void AppCore::command(Command c) {
     return fUi.key({true, false, k, kPrimary | mods});
   };
   if (c >= Command::FirstById) {
-    if (const char* id = menuCommand(c)) fFrame->cmds.run(id);
+    if (const char* id = menuCommand(c)) {
+      const frame::Registry& R = fFrame->cmds;
+      const frame::CommandDef* d = byKey ? R.find(id) : nullptr;
+      if (!d || !R.keyMeans || !R.keyMeans(*d)) fFrame->cmds.tap(id);
+    }
     return;
   }
   switch (c) {
     case Command::OpenFile: fFrame->cmds.run("file.open"); break;
-    case Command::Settings: fFrame->cmds.run("app.settings"); break;
-    case Command::Palette: fFrame->cmds.run("app.palette"); break;
-    case Command::StartScreen: fFrame->cmds.run("file.start"); break;
-    case Command::TimeMachine: fFrame->cmds.run("project.timeMachine"); break;
+    case Command::Settings: fFrame->cmds.tap("app.settings"); break;
+    case Command::Palette: fFrame->cmds.tap("app.palette"); break;
+    case Command::StartScreen: fFrame->cmds.tap("file.start"); break;
+    case Command::TimeMachine: fFrame->cmds.tap("project.timeMachine"); break;
     case Command::BringBack: fFrame->cmds.run("project.openAutosave"); break;
     case Command::SaveTemplate: fFrame->cmds.run("project.saveTemplate"); break;
-    case Command::Performance: fFrame->cmds.run("view.performance"); break;
+    case Command::Performance: fFrame->cmds.tap("view.performance"); break;
     case Command::Benchmark: fFrame->cmds.run("help.benchmark"); break;
     case Command::BenchmarkTrace: fFrame->cmds.run("help.benchmarkTrace"); break;
-    case Command::CheckUpdates: fFrame->cmds.run("help.checkUpdates"); break;
-    case Command::About: fFrame->cmds.run("app.about"); break;
+    case Command::CheckUpdates: fFrame->cmds.tap("help.checkUpdates"); break;
+    case Command::About: fFrame->cmds.tap("app.about"); break;
     case Command::Cut: edit(Key::X); break;
     case Command::Copy: edit(Key::C); break;
     case Command::Paste: edit(Key::V); break;
@@ -2172,7 +2284,7 @@ void AppCore::command(Command c) {
       else fArr->save();
       break;
     case Command::SaveAs: fFrame->cmds.run("file.saveAs"); break;
-    case Command::Export: fFrame->cmds.run("file.export"); break;
+    case Command::Export: fFrame->cmds.tap("file.export"); break;
     case Command::ImportAudio: fFrame->cmds.run("arr.placeAudio"); break;
     case Command::Duplicate:
       if (ease::keySetOn(*this) && ease::noteEditorHasKeys(*this)) fFrame->cmds.run("note.duplicate");

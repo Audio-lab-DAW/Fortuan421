@@ -61,8 +61,10 @@ class DevicesDock : public ui::View {
   fm::Value instNow();
   void putInst(const fm::Value& v, const std::string& preset);
   std::function<void(const std::string& what, int dir, SkPoint at)> onSimilar;
+  std::function<bool(int phase)> tryStep;     // as presetStep: the devices tried one after the other are one undo step
   std::function<void(int phase)> changeStep;  // 0 it begins, 1 kept (join the steps), 2 back (take them away again)
-  void closeBrowser();
+  void closeBrowser(bool back = false);  // back: Escape, what was only tried or changed goes; else it stays
+  void songOpened(long no);  // another number = another song: what fSeen holds belongs to the old one
   // "+ Instrument": the browser opens to choose one; `made` runs with the choice, closing it without one adds nothing.
   // `done` runs first in both cases (the app hides the dock again if it was hidden).
   void chooseInstrument(std::function<void(const DeviceDef&, const fm::Value& inst)> made, std::function<void()> done = {});
@@ -81,7 +83,7 @@ class DevicesDock : public ui::View {
   // The Browser's usual place since 25 Dec 2026 (Ilja's pick BR2): a tall panel at the left, under its button. The song and the
   // devices move over for it (AppCore::placeSide), nothing is covered. The panel's arrows make it the wide drawer over the
   // devices, and back. Without sideHost (the devices alone, as in the tests of them) there is only the drawer.
-  static constexpr float kSideW = 312, kSideMost = 620;
+  static constexpr float kSideW = 312, kSideMost = 760;
   std::function<ui::View*()> sideHost;       // where the panel stands
   std::function<void()> onSide;              // it came, went or has another width
   bool browserAside() const { return fBrowserSide != nullptr; }
@@ -89,6 +91,7 @@ class DevicesDock : public ui::View {
   bool browserShows() const;                 // it is open and on the screen, wherever it stands
   float sideWidth() const { return fBrowserSide && browserOpen() ? fSideW : 0; }
   void setSideHeight(float h);
+  void sideMoved();                         // sideHost gives another place than before
   void setBrowserWide(bool wide);            // the drawer over the devices, or the panel
   bool browserWide() const { return !fSide; }
   void setBrowserPlace(const std::string& s);  // as saveBrowserPlace gave it: "side 312"
@@ -239,6 +242,8 @@ class DevicesDock : public ui::View {
   void ungroup(const std::string& group);
   const std::vector<ChainGroup>& groups() const { return fGroups; }  // of the shown track
   void foldGroup(const std::string& group);
+  void foldPicked();  // the picked devices to their side strips, or open again
+  void foldAll();     // the whole row
   void renameGroup(const std::string& group);
   std::vector<ui::MenuItem> groupMenu(const std::string& group);
   // the editing commands go to the picked devices while the keyboard is with them: true = done here
@@ -307,11 +312,12 @@ class DevicesDock : public ui::View {
   // the devices float over the arrangement, each by itself (Ilja, 23 Dec 2026): the strip, every device, Add effect, and an
   // open browser or drawer. f gets each one that shows, in own points
   void eachCard(const std::function<void(const SkRect& r, float radius, bool paintsItself)>& f) const;
+  void glassPanes(std::vector<SkRRect>& out) const override;
   void floatPanels(std::vector<ui::FloatHolder::Panel>& panels, std::vector<SkRect>& extras) const;
   bool hitSelf(SkPoint p) const override;  // between the devices: the arrangement
   // right click: on an effect (Turn off, Copy, Paste after this, Duplicate, Delete), on the empty area (Add effect, Paste)
   std::vector<ui::MenuItem> effectMenu(const std::string& id);
-  std::vector<ui::MenuItem> areaMenu();
+  std::vector<ui::MenuItem> areaMenu(const std::string& id = "");
   void openDice();  // the shown instrument's dice (dice_window.h)
   void setPadSlide(const fm::Value& v);  // the instrument's dial that a finger moves on its pad (song/pad_slide.h)
   void knobSpots(std::vector<KnobSpot>& out) const override;
@@ -404,6 +410,23 @@ class DevicesDock : public ui::View {
   void addDevice(const DeviceDef& d, const std::string& preset = "");
   struct Chg { bool on = false, inst = false; std::string track, id, type, now, preset; fm::Value was; int swaps = 0; } fChg;
   void swapDevice(const DeviceDef& d, const std::string& preset = "");
+  // One click in the Browser (Ilja, 26 Dec 2026): the instrument is swapped at once; an effect is added, and the next click puts
+  // another in its place. A double-click keeps it and closes the Browser. False = that kind can't go on this track.
+  struct Try { bool on = false; std::string track, id, type, preset; } fTry;
+  std::string fAdded;  // the effect addDevice() made last
+  bool tryDevice(const DeviceDef& d, const std::string& preset);
+  void endTry();
+  bool exchange(const std::string& id, const DeviceDef& d, const std::string& preset, std::string& now);  // now: its id from here on
+  // what stood in a place, as it was left: a click on that device again brings its settings back
+  struct Seen { fm::Value v; std::string preset; bool own = false; };  // own: the user turned something
+  std::map<std::string, std::map<std::string, Seen>> fSeen;  // place, type
+  std::map<std::string, std::string> fPlaces;                // an effect that came by a swap: the first one's id
+  struct Gave { std::string at; fm::Value v; std::string preset; bool own = false; } fGave;  // the last one a click put there
+  long fSongNo = -1;
+  std::string placeOf(const std::string& id) const;
+  bool plugTakes(const std::string& id, const DeviceDef& d, const std::string& preset);  // a plug-in already there only gets another of its presets
+  bool untouched(const std::string& id) const;  // it is still what the last click gave
+  void keepSettings(const std::string& id, const std::string& next);
   void pickDevice(const DeviceDef& d, const std::string& preset);  // a double-click, Enter or Add in the browser
   void showPreset(const std::string& id, const std::string& preset);  // the device just put into the song has it
   void dragDevice(const std::string& id, int phase, SkPoint win, bool copy);
@@ -425,6 +448,9 @@ class DevicesDock : public ui::View {
   void duplicateDevices(const std::vector<std::string>& ids);
   void deleteDevices(const std::vector<std::string>& ids);
   void switchDevices(const std::vector<std::string>& ids, int on = -1);
+  void foldDevices(const std::vector<std::string>& ids, bool fold, const std::string& at = "");
+  bool anyOpen(const std::vector<std::string>& ids) const;
+  void foldItems(std::vector<ui::MenuItem>& items, const std::vector<std::string>& ids);
   std::vector<ui::MenuItem> pickedMenu();
   std::vector<ui::MenuItem> withGroup(std::vector<ui::MenuItem> items, const std::string& id);
   bool fLibOn = false, fLibIn = false;
@@ -523,6 +549,7 @@ class DevicesDock : public ui::View {
   ui::Label* fClipName = nullptr;
   bool fHasClip = false, fClipOn = false;
   void sideRoom();
+  bool browserCard(const SkRect& r) const;  // this card is the open Browser
   View *fBar = nullptr, *fDrawerBtns = nullptr, *fDrawerBox = nullptr;
   float fLastL = -1, fLastR = -1;
 };

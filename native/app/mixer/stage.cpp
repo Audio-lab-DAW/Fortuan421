@@ -1,5 +1,6 @@
 // Fortuan Native: the room of the Mixer's Stage view (stage.h; docs/native-ui/mixer.md, "The Stage view").
 #include "mixer/stage.h"
+#include "core/ui/materials.h"
 
 #include <algorithm>
 #include <cmath>
@@ -711,7 +712,19 @@ std::string StagePane::hintText() const {
   return "Drag the room to turn it, drag a sound to move it.";
 }
 
-void StagePane::drawBars(SkCanvas* c, const Ctx& x) const {
+bool StagePane::chosen(const Part& p) const {
+  if (p.kind != Part::Block) return false;
+  switch (p.what) {
+    case RoomB: return fSpace && p.i == fRoom.room;
+    case WallB: return p.i == fRoom.wall;
+    case PlaceB: return p.i == fPlaceNow;
+    case CamB: return p.i == fP->opts.stCam;
+    case TestB: return fTest;
+    default: return false;
+  }
+}
+
+void StagePane::drawBars(SkCanvas* c, const Ctx& x, Lit& lit) const {
   const Theme& th = x.th;
   for (const Part& p : fParts) {
     if (c->quickReject(p.r)) continue;
@@ -724,9 +737,8 @@ void StagePane::drawBars(SkCanvas* c, const Ctx& x) const {
       drawTxt(c, x, p.text, p.r.left() + 20, base, kFs, set || hot ? pageC(kInk) : pageC(0xffb9bcc8));
       continue;
     }
-    const bool set = p.kind == Part::Block && ((p.what == RoomB && fSpace && p.i == fRoom.room) || (p.what == WallB && p.i == fRoom.wall) || (p.what == PlaceB && p.i == fPlaceNow) ||
-                                               (p.what == CamB && p.i == fP->opts.stCam) || (p.what == TestB && fTest));
-    flatFace(c, th, p.r, {.on = set, .hot = hot});
+    const bool set = chosen(p);
+    lit.button(p.r, {.on = set, .hot = hot});
     const SkColor ink = set ? th.onAccent : th.btnInk;
     if (p.kind == Part::Chip) {
       drawTxt(c, x, p.text, p.r.left() + 8, base, kFs, ink);
@@ -808,6 +820,9 @@ void StagePane::paint(SkCanvas* c, const Ctx& x) {
   useOverlay();
   const SkRect b = bounds();
   const float rad = cardCorner(8);
+  Lit lit(this, c, x);
+  if (fP->song() && !fView.isEmpty()) for (const Part& p : fParts) if (chosen(p)) lit.lamp(p.r, x.th.onTop);
+  lit.ready();
   c->drawRect(b, fillP(pageC(kSlate)));
   c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(pageC(kBg)));
   if (!fP->song()) return;
@@ -886,7 +901,7 @@ void StagePane::paint(SkCanvas* c, const Ctx& x) {
     }
     drawRadar(c, x);
     c->restore();
-    drawBars(c, x);
+    drawBars(c, x, lit);
   }
   if (!fLanes.isEmpty() && !c->quickReject(fLanes)) drawLanes(c, x);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), rad - .5f, rad - .5f), strokeP(pageC(kSlateLine)));

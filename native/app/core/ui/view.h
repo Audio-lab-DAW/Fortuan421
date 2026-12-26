@@ -168,12 +168,17 @@ class View {
   // empty space around the controls), see Window::pointer. Set on the layer's top view before openLayer():
   bool movesWindow = false;  // pressing it moves the app's own window (empty places of the song tabs' row, see AppCore::windowPart)
   bool movable = true;       // false = stays put (menus, notifications, the splash)
+  bool noNotes = false;      // a window low on the screen with its buttons at the foot: notifications stand above it, not over it
   bool onTop = false;        // a layer that never goes behind Window::over (Settings, what guides one through the app)
   bool stays = false;     // a layer that Escape leaves open (a device in its own window: its owner closes it)
   SkRect nearTo = SkRect::MakeEmpty();  // a small question beside this thing (window points): next to it, never over it; empty = the middle
   bool floats = false;       // a modal window that turns into a floating one (no dim, the app stays usable) once moved
   const std::string& glassId() const { return fGlassId; }
-  void setGlass(const std::string& id);  // which window of Settings > Look > Theme > Glass it is (glass_windows.h)
+  void setGlass(const std::string& id, bool part = false);  // part: a part of the main view, see glassPart()
+  virtual void glassPanes(std::vector<SkRRect>& out) const;  // where its glass stands, window points; a window: its body
+  bool glassKeeps = false;   // a glass part that is kept as a finished picture while only what is behind it changes
+  bool overGlass = false;    // floats over the main view: never in the picture its glass parts show
+  bool slides = false;       // a glass window on its way in: its picture reaches over the whole window until it stands
   std::string winId;         // name its place is remembered under; "" = describe(), else its first label
   float alpha = 1;           // whole-view opacity (fades); < 1 paints through one layer
   // while this view is not drawn at all (alpha 0) because another one covers it: that one hears of every change in here
@@ -245,6 +250,7 @@ class View {
   friend class Window;
   void dropGlass();
   std::string fGlassId;
+  bool fGlassPart = false;
   void attach(Window* w);
   View* fParent = nullptr;
   Window* fWin = nullptr;
@@ -343,6 +349,12 @@ class Window {
   void focus(View* v);
   View* focused() const { return fFocus; }
   View* hovered() const { return fHover; }
+  // ---- never stuck: what is held ends when its release can no longer come
+  void keysLost();   // another window or program has the keyboard: the key that is a button, the press in the hand and the modifiers are let go
+  void endPress();   // the press that is held ends where the pointer was last, as if the button was let go
+  void askAgain();   // what a press means changed without a move of the pointer (a tool's key went down): the view under it, the pointer's shape, the hint
+  bool keysElsewhere() const;       // a menu, a pop-up or a question is open, text is typed, or a new shortcut is waited for
+  std::function<void()> keysTaken;  // one of them took the keyboard just now
   bool keyButton(const KeyEvent& e);  // before key(): a key that is a button of the mouse where the pointer is becomes a press there
   uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
   View* captured() const { return fCapture; }
@@ -396,7 +408,7 @@ class Window {
   std::function<bool(const PointerEvent& e, SkPoint p)> pressFilter;
   View* viewAt(SkPoint p) const { return hitTest(p); }  // the topmost view there (window points), or null
   View* rootAt(SkPoint p) const { return fRoot ? hitIn(fRoot.get(), p) : nullptr; }  // as if no layer were open
-  void raise(View* v) { raiseLayer(v); }  // to the front, under open menus and dialogs
+  void raise(View* v);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
   void standLayer(View* v, SkPoint at, bool closeOutside);  // its own place, also for "Back to its first place"; and whether a press outside closes it
@@ -412,6 +424,17 @@ class Window {
   View* over = nullptr;
   bool behindOver(const View* v) const;  // this layer stands behind it now
   bool bringBack(View* v);               // a window asked for again: true = it stood behind and is in front now
+  // ---- the same button, key or menu entry a second time closes the window it opened (Ilja, 26 Dec 2026); again.cpp,
+  // docs/native-ui/ui-toolkit.md "Press again to close"
+  View* asked = nullptr;       // the layer opened or brought forward last (only compare it: it may be gone)
+  bool repeating = false;      // the key being handled repeats because it is held
+  static std::string layerName(const View* v);        // the name a window goes by
+  void setBy(View* v, const std::string& by);         // what opened this layer: a command
+  std::string byOf(const View* v) const;
+  View* openedBy(const std::string& by) const;        // the newest layer that `by` opened
+  bool shut(View* v);          // closed by its own way out (its X, else Escape); false = it stayed
+  bool again(View* v);         // its button once more: true = it was open in front and is closed; behind the Mixer it stays
+  std::function<void()> onBy;  // a window with a button came or went: the button's look follows
   void raiseOver();                      // `over` in front of the floating windows
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
@@ -457,6 +480,8 @@ class Window {
     std::function<SkRect()> reads;  // what of the window its picture shows, window points
     std::function<void(SkCanvas* c, sk_sp<SkImage> behind, const SkRect& at, float k)> take;  // k = pixels a point
   } sheet;
+  int partPictures() const;   // and for the glass parts of the main view
+  void glassAgain(const View* v, SkCanvas* c, const Ctx& x, const SkRect& r) const;  // a glass part lays its own glass over what it has painted in r already (rows that slide over others)
   int glassPictures() const;  // pictures taken for the full glass windows (glass_windows.cpp; tests)
   void renewSheet();  // before the next frame is drawn
   void wakeSheet();   // from the sheet's own wake()
@@ -507,6 +532,8 @@ class Window {
     View* from = nullptr;
     bool moved = false;  // the user put it there: `at` counts for dialogs too, and it may hang over the edge
     View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
+    std::string by;        // the command that opened it
+    View* opener = nullptr;  // a dialog: the small button that was pressed for it
     bool behind = false;   // behind `over` while that is on the screen; these are always the first ones in fLayers
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr, const View* skip = nullptr) const;  // skip = as if this layer were not there
@@ -515,6 +542,9 @@ class Window {
   bool split() const;       // and at least one window is behind it
   void noteOver();          // it appeared or went
   bool inOver(const View* v) const;
+  bool keyNow(const KeyEvent& e);
+  bool againModal(SkPoint p);   // a press on the dimmed button that opened the dialog on top: it closes
+  View* fPressed = nullptr;     // the view that handles a press or its release right now
   View* keyLayer() const;   // topLayer() without what is behind `over`
   void invalidateLayer(const View* v);
   void paintAll(SkCanvas* c, const Ctx& x, const SkRect& r);  // the tree and the layers in their order
@@ -527,7 +557,6 @@ class Window {
   void layoutAll();
   void layoutLayer(Layer& l);
   Layer* layerOf(const View* v);
-  static std::string layerName(const View* v);
   void moveLayer(const PointerEvent& e);
   void raiseLayer(View* v);
   SkRect pixelFrame(const View* v, double ax, double ay) const;  // its place in its parent, on whole device pixels
@@ -572,6 +601,10 @@ class Window {
   std::vector<std::pair<std::string, View*>> fNotes;  // the notices with buttons, by key (also in fToasts)
   std::vector<View*> fWithin;  // the hovered view and what it is in
   Key fKeyHand = Key::Unknown;  // the key that is held as a button of the mouse
+  uint8_t fKeyPos = 0;          // and its place: with Shift down in between it can come up under another name
+  bool fKeyOver = false;        // its press is over already: its release is only swallowed
+  int fCapBtn = -1;             // the button that fCapture belongs to
+  uint32_t fPassed = 0;         // buttons that went down while another one was held: nobody heard of them, nor hears of their release
   View *fHover = nullptr, *fCapture = nullptr, *fFocus = nullptr, *fTipFor = nullptr, *fTip = nullptr;
   double fTipDue = -1;
   Cursor fCursor = Cursor::Arrow;
@@ -598,14 +631,18 @@ class Window {
   void sheetChanged(float area);
   void pastSheet(const View* v, const SkRect& r);
   void takeSheet(SkCanvas* c, const Ctx& x);
-  void paintAside(SkCanvas* q, const Ctx& x, const SkIRect& px, Part part, const View* at);  // what is behind glass, for its picture
+  void paintAside(SkCanvas* q, const Ctx& x, const SkIRect& px, float k, Part part, const View* at, const SkRect& r);  // what is behind glass, for its picture
   // full glass windows (glass_windows.cpp)
-  std::shared_ptr<struct WinGlass> fWinGlass;
+  std::shared_ptr<struct WinGlass> fWinGlass, fPartGlass;  // the windows; the parts of the main view
+  bool fAsidePart = false, fPartNew = false;  // the picture being painted is the parts'; they have a new one in this frame
+  const View* fNoGlass = nullptr;             // painted without its glass, for its finished picture; or whose picture is being taken
   bool isGlass(const View* v) const;
   bool behindGlass(const View* v, const SkRect& r);
   bool glassDue() const;
   void readyGlass(SkCanvas* c, const Ctx& x);
-  void drawGlass(const View* v, SkCanvas* c, const Ctx& x);
+  void readyGlass(std::shared_ptr<struct WinGlass>& kept, bool part, SkCanvas* c, const Ctx& x);
+  void drawGlass(const View* v, SkCanvas* c, const Ctx& x) const;
+  void keepParts(SkCanvas* c, const Ctx& x);
   bool fPastGlass = false;  // Part::Before has come to it: the rest of the tree is left out
   sk_sp<SkSurface> fBehind;
   sk_sp<SkImage> fBehindPic;
@@ -617,7 +654,11 @@ class Window {
     SkIRect at = SkIRect::MakeEmpty();  // device pixels
     bool all = true, use = false;       // all = nothing of it is right; use = drawn instead of the view in this frame
     std::vector<SkRect> stale;          // window points
-  } fKept;
+  };
+  Kept fKept;
+  std::vector<Kept> fKeptParts;
+  void keptStale(Kept& q, const View* v, const SkRect& r);
+  bool keepUp(Kept& q, const View* v, SkCanvas* c, const Ctx& x);
   std::vector<SkRect> fDirty;
   bool fAllDirty = true, fLayoutDirty = true;
   static constexpr double kBeatGap = 1.0 / 60 - 0.002;

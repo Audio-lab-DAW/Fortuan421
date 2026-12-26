@@ -12,6 +12,8 @@
 
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
+#include "arrange/clip_info.h"
+#include "arrange/range_box.h"
 #include "arrange/warp_bar.h"
 #include "arrange/audio_bar.h"
 #include "spectral/view.h"
@@ -1739,26 +1741,33 @@ void testGenerate(Rig& R) {
   };
   auto press = [&](const char* w) { auto* b = static_cast<ui::Button*>(button(g, w)); check(b != nullptr, std::string("Generate has ") + w); if (b) b->onClick(); R.settle(.3); };
   const size_t steps = S->history().undoSteps().size();
-  press("Match");
+  const SkRect gr = g->winRect(), nr = R.app->ai()->bridge.notesRect();
+  check(!nr.isEmpty() && gr.width() > 990 && gr.bottom() <= R.app->ui().size().height() && gr.top() > nr.centerY(), "the wide window stands under the notes (" + std::to_string((int)gr.top()) + " .. " + std::to_string((int)gr.bottom()) + ", notes to " + std::to_string((int)nr.bottom()) + ")");
+  R.shot("generate-drums");
+  auto kind = [&](const char* w) {
+    press("Make: Drums");
+    check(R.click(std::string(w)), std::string("the Make menu has ") + w);
+    R.settle(.3);
+  };
+  kind("Follow");
   check(R.find(g, "Tune: Pads") != nullptr, "Match picks the clip that plays at the same time");
   if (gEngine) {
     R.until([&] { return !R.app->ai()->generated.empty(); }, 20);
     check(R.find(g, "Bars 4–5: A minor") || R.find(g, "Bars 4–5: F major") || R.find(g, "Bars 4–5: C major"), "Match says the key of the recording");
     check(!R.app->ai()->generated.empty(), "and makes notes for it");
     check(R.find(g, std::to_string(R.app->ai()->generated.size()) + " notes   Am  F") != nullptr, "for its chords, Am and F");
-  } else press("Melody");
+  } else press("Make: Follow");
   R.shot("generate-match");
-  press("▶ Play");
-  R.until([&] { return R.A->playing(); }, 3);
-  check(R.A->playing() && !S->clipNotes(id).empty() && S->loopA == 12, "Play plays the clip in a loop");
+  R.until([&] { return R.A->playing(); }, 3);  // nobody pressed Play
+  check(R.A->playing() && !S->clipNotes(id).empty() && S->loopA == 12, "what was made is in the clip and plays in a loop at once");
   check(R.A->pianoRoll()->notes.size() == S->clipNotes(id).size(), "the note editor shows the notes");
   R.until([] { return false; }, 1);
   check(R.find(g, "■ Stop") != nullptr, "and goes on playing");
   press("■ Stop");
   R.until([&] { return !R.A->playing(); }, 3);
-  check(!R.A->playing() && S->clipNotes(id).empty() && S->history().undoSteps().size() == steps, "Stop puts the clip back");
-  press("Generate");
-  check(!S->clipNotes(id).empty() && S->history().undoSteps().size() == steps + 1, "Generate writes them, one undo step");
+  check(!R.A->playing() && !S->clipNotes(id).empty(), "Stop ends the sound, the notes stay");
+  press("Apply");
+  check(!R.app->ai()->win.hasLayer(R.app->ai()->generateView) && !S->clipNotes(id).empty() && S->history().undoSteps().size() == steps + 1, "Apply keeps them and closes the window, one undo step");
   R.closeAll();
 }
 
@@ -2548,15 +2557,18 @@ void testRanges(Rig& R) {
     q.top = R.S->tracks[(size_t)t0].id + "|";
     q.bottom = R.S->tracks[(size_t)t1].id + "|" + (R.S->tracks[(size_t)t1].lanes.empty() ? "" : R.S->tracks[(size_t)t1].lanes.back().key);
     R.A->setRange(q);
+    R.A->box()->setOn(false);
     R.settle(.1);
   };
-  range(2, 4, 1, 2);
-  drag(at(1, 4), at(1, 6), kShift, 0, false);
+  auto hands = [&](double a, double b, int t0, int t1) { range(a, b, t0, t1); R.A->box()->setOn(true); R.settle(.1); };  // with its handles
+  auto side = [&](double b) { const SkRect r = R.A->rangeRect(), w = R.A->timeline()->winRect(); return SkPoint{at(1, b).x(), w.top() + (r.top() + 20 + r.bottom()) / 2}; };  // the dot in the middle of a side
+  hands(2, 4, 1, 2);
+  drag(side(4), side(6), 0, 0, false);
   R.shot("range_stretch");
-  R.at(PointerEvent::Up, at(1, 6).x(), at(1, 6).y(), 0, 1, kShift);
+  R.at(PointerEvent::Up, side(6).x(), side(6).y(), 0, 1, 0);
   R.settle(.2);
   const song::Clip *s0 = piece(1, 2), *n0 = piece(2, 2);
-  check(same(R.A->range.a, 2) && same(R.A->range.b, 6), "Shift on the right edge: the range is twice as long");
+  check(same(R.A->range.a, 2) && same(R.A->range.b, 6), "its right side pulled: the range is twice as long");
   check(s0 && same(s0->len, 4) && s0->warpOn && piece(1, 6) && same(piece(1, 6)->off, 6) && same(piece(1, 6)->len, 2) && piece(1, 0) && same(piece(1, 0)->len, 2), "the sound in it is stretched over what comes behind, which is cut there");
   check(n0 && same(n0->len, 4) && R.S->clipNotes(n0->id).size() >= 3 && same(piece(2, 0)->len, 2), "the notes in it too");
   double late = 0;
@@ -2567,22 +2579,22 @@ void testRanges(Rig& R) {
   check(R.S->history().undoSteps().back().label == "Stretch range", "the step is called Stretch range");
   undo();
   check(song() == was, "the cuts and the stretch are one undo step");
-  range(2, 4, 1, 2);
-  drag(at(1, 2), at(1, 3), kShift);
+  hands(2, 4, 1, 2);
+  drag(side(2), side(3));
   check(same(R.A->range.a, 3) && same(R.A->range.b, 4) && piece(1, 3) && same(piece(1, 3)->len, 1) && !piece(1, 2) && piece(1, 4) && same(piece(1, 4)->off, 4), "the left edge to the right: half as long, its end stays, the room stays empty");
   undo();
-  range(2, 4, 1, 2);
-  drag(at(1, 4), at(1, 4.05), kShift);
+  hands(2, 4, 1, 2);
+  drag(side(4), side(4.05));
   check(song() == was && same(R.A->range.b, 4), "back where it was: no cuts either");
-  range(2, 4, 1, 1);
-  drag(at(1, 4), at(1, 5.13), kShift | kPrimary);
-  check(std::fabs(R.A->range.b - 5.13) < .04 && !same(R.A->range.b, 5), "with Cmd / Ctrl off the grid");
+  hands(2, 4, 1, 1);
+  drag(side(4), side(5.6), kShift);
+  check(std::fabs(R.A->range.b - 4.16) < .03, "with Shift finer and off the grid");
   undo();
   range(2, 4, 1, 1);
   drag(at(1, 4), at(1, 6));
-  check(song() == was && same(R.A->range.b, 6), "without Shift the edge only resizes the range");
-  range(21, 23, 0, 0);
-  drag(at(0, 23), at(0, 24), kShift);
+  check(song() == was && same(R.A->range.b, 6), "without its handles the edge only resizes the range");
+  hands(21, 23, 0, 0);
+  drag(side(23), side(24));
   check(song() == was, "an empty range has nothing to stretch");
   range(0, 4, 2, 2);
   R.app->frame().cmds.run("range.stretchTwice");
@@ -2773,6 +2785,63 @@ void testVersions(Rig& R) {
   check(R.S->noVersions(-1) != nullptr && !R.S->addVersion(-1, false), "no track, no version");
 }
 
+// the facts at the right end of a clip's name strip (arrange/clip_info.h)
+void testClipInfo(Rig& R) {
+  check(ui::clipBarsText(1) == "1 bar" && ui::clipBarsText(4) == "4 bars" && ui::clipBarsText(4.625) == "4.6 bars", "a clip's length: 1 bar, 4 bars, 4.6 bars");
+  check(ui::clipGainText(-3) == "\xE2\x88\x92" "3 dB" && ui::clipGainText(2.25) == "+2.3 dB" && ui::clipGainText(0).empty() && ui::clipGainText(-0.02).empty(), "its gain only when it is changed, with a real minus sign");
+  check(ui::clipTimesText(12) == "\xC3\x97" "12" && ui::clipTimesText(9.5) == "\xC3\x97" "9.5", "many repeats are a number");
+  ui::ClipInfo f;
+  f.pass(1, 0.25); f.pass(0, 1); f.pass(2, 0.01); f.times = 1.25;
+  check(f.passes == 2 && f.played[0] == 1 && f.played[1] == 0.25f && !f.asNumber(), "a block for each pass, a sliver is none");
+  f.times = 8.6;
+  check(f.asNumber(), "more than 8.5 passes are a number");
+  R.fresh();
+  R.A->select({"c1"}, false);
+  R.A->view().x0 = 0;
+  R.A->view().ppb = 26;
+  R.A->edited(false);
+  const SkRect tw = R.A->timeline()->winRect();
+  auto away = [&] { R.at(PointerEvent::Move, tw.right() - 40, tw.bottom() - 6); };
+  auto strip = [&](const std::string& id, bool all) {  // the right part of its name strip, clear of the lit corner
+    int t, i;
+    R.S->findClip(id, t, i);
+    const SkRect r = R.A->timeline()->clipRect(t, i).makeOffset(tw.left(), tw.top());
+    if (all) R.app->ui().invalidateAll();
+    R.now += 1 / 60.0;
+    R.app->draw(R.surf->getCanvas(), R.W, R.H, 1, R.now);
+    SkPixmap pm;
+    R.surf->peekPixels(&pm);
+    std::vector<SkColor> o;
+    for (int y = int(r.top()) + 3; y < int(r.top()) + 14; ++y) for (int x = int(r.right() - 130); x < int(r.right() - 17); ++x) o.push_back(pm.getColor(x, y));
+    return o;
+  };
+  for (const std::string id : {"c1", "c2"}) {
+    R.A->select({}, false);
+    away();
+    R.settle();
+    const auto rest = strip(id, true);
+    int t, i;
+    R.S->findClip(id, t, i);
+    const SkRect r = R.A->timeline()->clipRect(t, i).makeOffset(tw.left(), tw.top());
+    int marks = 0;
+    for (const SkColor q : rest) marks += q != rest.front();
+    check(marks > 20, id + ": its mark is always there");
+    R.at(PointerEvent::Move, r.left() + 50, r.centerY());
+    const auto over = strip(id, false);
+    check(over != rest && over == strip(id, true), id + ": the length shows in the first frame with the pointer on it");
+    away();
+    check(strip(id, false) == rest, id + ": and is gone in the first frame after it left");
+    R.A->select({id}, false);
+    R.settle();
+    const auto lit = strip(id, true);
+    int dark = 0;
+    for (const SkColor q : lit) dark += q != lit.front();
+    check(dark > marks + 20, id + ": a selected clip shows it too");
+  }
+  R.A->select({}, false);
+  R.shot("clip-info");
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -2819,9 +2888,10 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "key") testKey(R);
     if (only.empty() || only == "voices") testVoices(R);
     if (only.empty() || only == "names") testNames(R);
+    if (only.empty() || only == "info") testClipInfo(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

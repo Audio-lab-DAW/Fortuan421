@@ -109,7 +109,7 @@ void MapStereo::push(const song::Meter& m) {
 
 bool MapStereo::tick(double t) {
   if (hidden()) { fMoving = false; return false; }
-  if (fLast >= 0 && (t - fLast < 1 / 30.0 - 0.002 || !window()->beat(t))) return true;
+  if (fLast >= 0 && (t - fLast < MeterView::gapNow() || !window()->beat(t))) return true;
   const float dt = fLast < 0 ? 1 / 30.f : (float)std::clamp(t - fLast, 0.0, 0.1);
   fLast = t;
   if (t - fPushed > 0.4) fLvTo = 0;

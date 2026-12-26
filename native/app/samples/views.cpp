@@ -6,12 +6,17 @@
 #include <utility>
 #include <cstdio>
 #include <map>
+#include <set>
+#include <string_view>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "yoga/Yoga.h"
+#include "core/safe_text.h"
 #include "core/ui/face_button.h"
+#include "core/ui/menu_icons.h"
 #include "core/ui/win_tab.h"
 #include "devices/browser_list.h"
 #include "modules/skparagraph/include/Paragraph.h"
@@ -107,17 +112,71 @@ class MiniWave : public View {
     drawMiniWave(c, peaks, bounds().makeInset(4, 3), withAlpha(x.th.accent, 0.85f));
   }
 };
+// 1240 -> 1,240
+std::string thousands(int n) {
+  std::string s = std::to_string(n);
+  for (int i = (int)s.size() - 3; i > 0; i -= 3) s.insert((size_t)i, ",");
+  return s;
+}
+
+// what was typed, as the heading of what sounds like it: one line, whole characters, not too long
+std::string soundsLike(const std::string& typed) {
+  std::string t = utf8::fix(typed);
+  for (char& ch : t) if ((unsigned char)ch < 32 || ch == 127) ch = ' ';
+  const size_t a = t.find_first_not_of(' '), b = t.find_last_not_of(' ');
+  t = a == std::string::npos ? "" : t.substr(a, b - a + 1);
+  if (t.size() > 40) t = utf8::cut(t, 38) + "\xE2\x80\xA6";
+  return "Sounds like \"" + t + "\"";
+}
+
+// the line between the samples found by name and those found by sound; it is no row: nothing picks it
+class SoundHead : public View {
+ public:
+  explicit SoundHead(const std::string& text) : fText(text) { height(26); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const float cy = bounds().centerY() + 2, W = bounds().width();
+    TextStyle st;
+    st.size = x.th.fs1;
+    st.color = x.th.mut;
+    st.weight = 600;
+    st.maxLines = 1;
+    auto p = x.text.layout(fText, st, W - 28);
+    p->paint(c, 8, cy - p->getHeight() / 2);
+    const float from = 8 + p->getLongestLine() + 10;
+    if (from >= W - 6) return;
+    SkPaint l;
+    l.setColor(x.th.line);
+    c->drawRect(SkRect::MakeLTRB(from, std::round(cy), W - 6, std::round(cy) + 1), l);
+  }
+  std::string describe() const override { return fText; }
+
+ private:
+  std::string fText;
+};
+
+// says when it gets the keys
+class SearchField : public TextField {
+ public:
+  using TextField::TextField;
+  std::function<void()> onKeys;
+  void focusChanged() override {
+    TextField::focusChanged();
+    if (focused() && onKeys) onKeys();
+  }
+};
 }  // namespace
 
 // ------------------------------------------------------------------------------------------------- SampleRow
 class SampleRow : public View {
  public:
-  SampleRow(const Sample& s, SampleBrowser* b, double score, Fit fit, bool compact)
-      : fS(s), fB(b), fScore(score), fFit(std::move(fit)), fCompact(compact) {
+  SampleRow(const Sample& s, SampleBrowser* b, double score, Fit fit, bool compact, bool bySound = false)
+      : fS(s), fB(b), fScore(score), fFit(std::move(fit)), fCompact(compact), fBySound(bySound) {
     cursor = Cursor::Point;
     height(compact ? 24 : 26);
-    tip = s.path;
+    tip = (bySound ? "Found by its sound  \xC2\xB7  " : "") + s.path;
   }
+  bool bySound() const { return fBySound; }
+  bool held() const { return fHeld; }
   const Sample& sample() const { return fS; }
   bool selected = false;
   SkRect signBox() const { return SkRect::MakeXYWH(34, bounds().centerY() - 7, signWidth(Sign::Cassette, 14), 14); }
@@ -154,6 +213,11 @@ class SampleRow : public View {
       drawSign(c, Sign::Cassette, {s.left(), s.top()}, s.height(), x.th.ink, fB->heard().turned());
       nx += s.width() + 5;
       nameW -= s.width() + 5;
+    } else if (fBySound) {  // found by its sound: a small wave; while it is heard the cassette stands there
+      static const Glyph g = glyphNamed("wave");
+      drawGlyph(c, g, {nx + 6, cy}, selected ? x.th.lab : x.th.mut, 12);
+      nx += 17;
+      nameW -= 17;
     }
     if (fScore >= 0) {
       char s[16];
@@ -192,17 +256,18 @@ class SampleRow : public View {
   SampleBrowser* fB;
   double fScore;
   Fit fFit;
-  bool fCompact;
+  bool fCompact, fBySound;
 };
 
 // ------------------------------------------------------------------------------------------------- SampleBrowser
-SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLib(lib), fHost(host), fCompact(compact) {
+SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact, SoundSearch* sound) : fLib(lib), fHost(host), fCompact(compact), fSound(sound) {
   gap(6).alignItems(3);
   clips = true;
   View* bar = fBar = add<View>();
   bar->row().alignItems(1).gap(6);
-  fSearch = bar->add<TextField>("", "Search name, tag, key, bright\xE2\x80\xA6", compact ? 200 : 260);
-  fSearch->tip = "Search samples by name, tag, kind, key or sound (bright, dark, short\xE2\x80\xA6)";
+  auto* search = bar->add<SearchField>("", "", compact ? 200 : 260);
+  search->onKeys = [this] { if (fSound) fSound->warm(); };
+  fSearch = search;
   fSearch->onChange = [this](const std::string& q) { setQuery(q); };
   fBFav = bar->add<Button>("\xE2\x98\x85", [this] { setFavOnly(!fFav); });
   fBFav->tip = "Favourites only";
@@ -268,12 +333,26 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact) : fLi
     fColumns->onMenu = [menu](const dev::ColNode& n, SkPoint at) { if (n.item) menu(n.it.path, at); };
   }
   fDetail = compact ? add<View>() : body->add<View>();
-  if (compact) fDetail->row().alignItems(1).gap(6).height(28);
+  if (compact) {
+    fDetail->row().alignItems(1).gap(6);
+    YGNodeStyleSetMinHeight(fDetail->node(), 28);  // more in the narrow panel, where its buttons need two lines
+  }
   else fDetail->width(230).gap(6);
   fInfo = fDetail->add<Label>("", 1, Label::Lab);
   fInfo->lines(compact ? 1 : 8);
   if (compact) fInfo->grow(1);
-  fStatus = add<Label>("", 1, Label::Mut);
+  View* foot = add<View>();
+  foot->row().alignItems(1).justify(3).gap(6).wrap();
+  fStatus = foot->add<Label>("", 1, Label::Mut);
+  fStatus->oneLine().shrink(1);
+  fSoundBox = foot->add<View>();
+  fSoundBox->row().alignItems(1).gap(8).shrink(0);
+  fSoundText = fSoundBox->add<Label>("", 1, Label::Mut);
+  fSoundText->oneLine();
+  fSoundBtn = fSoundBox->add<Button>("", [this] { askForSound(); });
+  fSoundBox->setHidden(true);
+  // the library's version has grown by then too: paint() sees that when the view comes into sight
+  if (fSound) fSoundTok = fSound->observe([this] { if (inSight()) wakeAt(now()); });
   for (auto& [k, b] : fKinds) b->setOn(k == fKind);
   if (compact) setLook(dev::BrowseLook());
   refresh();
@@ -328,6 +407,7 @@ std::vector<dev::ColNode> SampleBrowser::folderNodes(const std::string* folder) 
       n.name = s.name;
       n.item = true;
       n.it = itemOf(s);
+      if (r->bySound()) n.sub = "by sound";
       v.push_back(std::move(n));
       continue;
     }
@@ -352,21 +432,32 @@ void SampleBrowser::otherViews() {
   if (!fCards || fView == dev::BrowseView::List) return;
   if (fView == dev::BrowseView::Columns) { fColumns->reset(); return; }
   dev::BrowseList::Section S{similarMode() ? "Similar" : "Samples", 0xff46a758, {}};  // colour: the Samples tab's own green
-  for (auto* r : fRows) S.items.push_back(itemOf(r->sample()));
+  dev::BrowseList::Section heard{soundsLike(fWords), S.color, {}};
+  for (auto* r : fRows) (r->bySound() ? heard : S).items.push_back(itemOf(r->sample()));
   std::vector<dev::BrowseList::Section> v;
   if (!S.items.empty()) v.push_back(std::move(S));
+  if (!heard.items.empty()) v.push_back(std::move(heard));
   fCards->set(std::move(v));
   fCards->select(fCards->find(fSel));
 }
 
-SampleBrowser::~SampleBrowser() { fHost.stopPreview(); }
+SampleBrowser::~SampleBrowser() {
+  if (fSound) fSound->unobserve(fSoundTok);
+  fHost.stopPreview();
+}
 
 void SampleBrowser::say(const std::string& s) {
   lastMessage = s;
   if (window()) window()->notify(s, 0);
 }
 
-void SampleBrowser::setQuery(const std::string& q) { fQuery = q; fSimTo.clear(); fSimSong = false; rebuildList(); }
+void SampleBrowser::setQuery(const std::string& q) {
+  if (q != fQuery) fScroll->scrollTo(0);  // the names are at the top
+  fQuery = q;
+  fSimTo.clear();
+  fSimSong = false;
+  rebuildList();
+}
 // after the click: the row that was clicked is made anew
 void SampleBrowser::marked() {
   if (onMarks) onMarks();
@@ -379,10 +470,11 @@ void SampleBrowser::toggleFav(const std::string& path) {
   marked();
 }
 
-void SampleBrowser::setFavOnly(bool on) { fFav = on; fBFav->setOn(on); rebuildList(); }
-void SampleBrowser::setFitsOnly(bool on) { fFits = on; fBFits->setOn(on); rebuildList(); }
+void SampleBrowser::setFavOnly(bool on) { fFav = on; fSounds.clear(); fBFav->setOn(on); rebuildList(); }
+void SampleBrowser::setFitsOnly(bool on) { fFits = on; fSounds.clear(); fBFits->setOn(on); rebuildList(); }
 void SampleBrowser::setKind(const std::string& k) {
   fKind = k;
+  fSounds.clear();
   for (auto& [kk, b] : fKinds) b->setOn(kk == k);
   rebuildList();
 }
@@ -405,6 +497,7 @@ std::vector<std::string> SampleBrowser::shownPaths() const {
 
 void SampleBrowser::refresh() {
   fSeen = fLib.version();
+  fSeenHeard = fLib.soundVersion();
   if (fFolders) {
     fFolders->clearChildren();
     fFolders->add<Label>("Folders", 1, Label::Mut, 600);
@@ -423,6 +516,8 @@ void SampleBrowser::refresh() {
 void SampleBrowser::rebuildList() {
   fList->clearChildren();
   fRows.clear();
+  fByName = 0;
+  bool waiting = false;
   SongInfo song = fHost.song();
   if (similarMode()) {
     Sample to;
@@ -441,33 +536,118 @@ void SampleBrowser::rebuildList() {
     q.kind = fKind;
     q.song = song;
     q.limit = 400;
-    for (auto& s : fLib.search(q)) {
-      auto* r = fList->add<SampleRow>(s, this, -1, fits(s.a, song), fCompact);
-      fRows.push_back(r);
+    SoundResults found;
+    if (fSound) found = fSound->search(q);
+    else for (auto& s : fLib.search(q)) found.list.push_back({std::move(s), false, 0});
+    if (!fSound) found.byName = found.list.size();
+    waiting = found.waiting;
+    fByName = found.byName;
+    if (!waiting) {
+      fWords = fQuery;
+      fSounds.assign(found.list.begin() + (long)found.byName, found.list.end());
+    } else {  // the words are being read, a moment: what sounded like the ones before stays, so nothing flickers while one types
+      std::set<std::string_view> named;
+      for (auto& m : found.list) named.insert(m.s.path);
+      fSounds.erase(std::remove_if(fSounds.begin(), fSounds.end(), [&](auto& m) { return named.count(m.s.path) > 0; }), fSounds.end());
     }
+    auto put = [&](const Sample& s, bool bySound) { fRows.push_back(fList->add<SampleRow>(s, this, -1, fits(s.a, song), fCompact, bySound)); };
+    for (size_t i = 0; i < fByName; ++i) put(found.list[i].s, false);
+    if (!fSounds.empty()) fList->add<SoundHead>(soundsLike(fWords));
+    for (auto& m : fSounds) put(m.s, true);
   }
   for (auto* r : fRows) r->selected = r->sample().path == fSel;
-  int todo = fLib.todo();
-  char st[160];
-  std::snprintf(st, sizeof st, "%zu shown \xC2\xB7 %zu samples%s", fRows.size(), fLib.size(),
-                todo ? (" \xC2\xB7 listening to " + std::to_string(todo) + " (only while stopped)").c_str() : "");
-  fStatus->setText(st);
+  footer();
   if (fRows.empty() && fLib.size() == 0) fList->add<Label>("Add a folder of samples with + Folder.", 2, Label::Mut);
-  else if (fRows.empty()) fList->add<Label>("Nothing matches.", 2, Label::Mut);
+  else if (fRows.empty() && !waiting) fList->add<Label>("Nothing matches.", 2, Label::Mut);
   otherViews();
   showDetail();
   relayout();
-  if (window() && todo > 0) wakeAt(now() + 0.5);
+  watch(now());
 }
 
+// the search by sound in a few words, "" when there is nothing to say: it is ready and has heard everything
+std::string SampleBrowser::soundLine() const {
+  using State = SoundSearch::State;
+  if (!fSound) return "";
+  switch (fSound->state()) {
+    case State::Unavailable: case State::Off: return "";
+    case State::Downloading: return "Getting sound search " + std::to_string((int)(fSound->downloadFrac() * 100)) + " %";
+    case State::Preparing: return "Listening\xE2\x80\xA6";  // how many it knows is only read then
+    case State::Failed: return "Sound search failed";
+    case State::Ready: break;
+  }
+  const auto p = fSound->progress();
+  if (p.done >= p.total || fLib.todo() > 0) return "";  // first every sample gets its fingerprint; the foot says that already
+  return "Listening " + thousands(p.done) + " of " + thousands(p.total);
+}
+
+void SampleBrowser::footer() {
+  using State = SoundSearch::State;
+  const int todo = fLib.todo();
+  std::string st = std::to_string(fRows.size()) + " shown \xC2\xB7 " + std::to_string(fLib.size()) + " samples";
+  if (todo) st += " \xC2\xB7 listening to " + std::to_string(todo) + " (only while stopped)";
+  if (st != fStatus->text()) fStatus->setText(st);
+  const State s = fSound ? fSound->state() : State::Unavailable;
+  const bool ready = s == State::Ready;
+  fSearch->setPlaceholder(ready ? "Search name or sound\xE2\x80\xA6" : "Search name, tag, key, bright\xE2\x80\xA6");
+  fSearch->tip = ready ? "Search by name, tag, kind or key, or say what it sounds like (dog, car alarm, rain)"
+                       : "Search samples by name, tag, kind, key or sound (bright, dark, short\xE2\x80\xA6)";
+  const std::string line = soundLine();
+  fMoves = todo > 0 || s == State::Downloading || s == State::Preparing || (ready && !line.empty());
+  const bool button = s == State::Off || s == State::Failed;
+  if (line != fSoundText->text()) fSoundText->setText(line);
+  fSoundText->setHidden(line.empty());
+  fSoundBtn->setHidden(!button);
+  const std::string word = s == State::Failed ? "Try again" : "Search by sound";
+  if (word != fSoundBtn->describe()) fSoundBtn->setText(word);
+  fSoundBtn->tip = s == State::Off ? "Type car and find what sounds like one, whatever its name" : "";
+  fSoundBox->tip = s == State::Failed ? fSound->error()
+                   : ready || s == State::Preparing ? "Samples not heard yet are found by name. It listens only while stopped" : "";
+  fSoundBox->setHidden(!button && line.empty());
+}
+
+void SampleBrowser::askForSound() {
+  if (!fSound || !window()) return;
+  const int mb = (int)std::lround(fSound->downloadMb());
+  if (fSound->state() != SoundSearch::State::Off || mb < 1) { fSound->enable(); return; }
+  openAsk(*window(), fSoundBtn->winRect(), "Search samples by sound?",
+          "Type car and find what sounds like one, whatever its name. Downloads " + std::to_string(mb) + " MB once, then works on this computer.",
+          {"Not now", "Get"}, [s = fSound](int b) { if (b == 1) s->enable(); }, window()->theme().accentFill);
+}
+
+bool SampleBrowser::inSight() const {
+  if (!window()) return false;
+  for (const View* v = this; v; v = v->parent()) if (v->hidden()) return false;
+  return true;
+}
+
+void SampleBrowser::watch(double t) {
+  if (!inSight()) return;  // paint() starts it again
+  if (fLib.version() != fSeen) wakeAt(t);
+  else if (fMoves) wakeAt(t + 0.5);
+}
+
+void SampleBrowser::paint(SkCanvas*, const Ctx&) { watch(now()); }
+
 void SampleBrowser::wake(double t) {
-  if (fLib.version() != fSeen) {
-    float off = fScroll->offset();
+  if (!inSight()) return;
+  const uint64_t v = fLib.version(), h = fLib.soundVersion();
+  if (v == fSeen) {
+    footer();
+  } else if (std::any_of(fRows.begin(), fRows.end(), [](auto* r) { return r->held(); })) {
+    wakeAt(t + 0.2);  // a row is held, perhaps on its way to a track: the list waits
+    return;
+  } else if (v - fSeen == h - fSeenHeard && (similarMode() || soundQuery(fQuery).empty())) {
+    fSeen = v;  // more samples were heard and nothing is typed: the list stays what it is
+    fSeenHeard = h;
+    footer();
+  } else {
+    const float off = fScroll->offset();
     refresh();
     fScroll->scrollTo(off);
-  } else if (fLib.todo() > 0) {
-    wakeAt(t + 0.5);
+    if (fSound && fSearch->focused()) fSound->warm();  // it got ready while the field had the keys
   }
+  watch(t);
 }
 
 void SampleBrowser::select(const std::string& path) {
@@ -620,6 +800,14 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
   openMenu(*window(), items, at);
 }
 
+void SampleBrowser::reveal(const SampleRow* r) {
+  const SkRect f = r->frame();
+  const float top = fScroll->offset(), h = fScroll->bounds().height();
+  if (r == fRows.front()) fScroll->scrollTo(0);
+  else if (f.top() < top) fScroll->scrollTo(f.top() - 2);
+  else if (f.bottom() > top + h) fScroll->scrollTo(f.bottom() + 2 - h);
+}
+
 bool SampleBrowser::key(const KeyEvent& e) {
   if (!e.down || fRows.empty()) return false;
   const int dx = e.key == Key::Left ? -1 : e.key == Key::Right ? 1 : 0, dy = e.key == Key::Up ? -1 : e.key == Key::Down ? 1 : 0;
@@ -643,6 +831,7 @@ bool SampleBrowser::key(const KeyEvent& e) {
     for (size_t k = 0; k < fRows.size(); ++k) if (fRows[k]->sample().path == fSel) i = (int)k + (e.key == Key::Down ? 1 : -1);
     i = std::max(0, std::min((int)fRows.size() - 1, i));
     select(fRows[i]->sample().path);
+    reveal(fRows[i]);
     previewSelected();  // the page's arrow-key audition
     return true;
   }
@@ -650,12 +839,12 @@ bool SampleBrowser::key(const KeyEvent& e) {
   return false;
 }
 
-View* openSampleBrowser(Window& w, Library& lib, SampleHost& host, SampleBrowser** out) {
+View* openSampleBrowser(Window& w, Library& lib, SampleHost& host, SampleBrowser** out, SoundSearch* sound) {
   auto box = std::make_unique<PanelBox>(900);
   PanelBox* b = box.get();
   b->height(560);
   addFloatPill(b, "Sample browser");
-  auto* sb = b->add<SampleBrowser>(lib, host, false);
+  auto* sb = b->add<SampleBrowser>(lib, host, false, sound);
   sb->grow(1);
   if (out) *out = sb;
   return w.openLayer(std::move(box), {60, 50}, false, false);

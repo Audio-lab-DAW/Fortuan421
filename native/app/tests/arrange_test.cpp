@@ -989,13 +989,24 @@ int main(int argc, char** argv) {
     check(ran == "track.newAudio", "+ Audio under the tracks runs the new audio track command");
     {
       const SkRect a6 = A->headers()->masterRect(6), a7 = A->headers()->masterRect(7), a8 = A->headers()->masterRect(8), a9 = A->headers()->masterRect(9);
-      check(a6.top() == a9.top() && a6.right() <= a7.left() && a7.right() <= a8.left() && a8.right() <= a9.left() && a9.right() <= A->headers()->masterRect(0).right(),
+      check(a6.centerY() == a9.centerY() && a6.right() <= a7.left() && a7.right() <= a8.left() && a8.right() <= a9.left() && a9.right() <= A->headers()->masterRect(0).right(),
             "Audio, Instrument, Write and Lanes stand on one line without touching");
       const auto over = [&](float px, float py) { app.pointer({PointerEvent::Move, hw.left() + px, hw.top() + py}); };
       over(a6.centerX(), a6.top() - 80);  // on a track
       settle(0.4);
       check(!A->headers()->addOpen(), "away from the pointer it is one + Add track");
       shot("add-track");
+      over(a6.centerX(), a6.top() - 12);  // still on the last track, just above the box
+      settle(0.4);
+      check(A->headers()->addOpen(), "it opens a little before the pointer is on it");
+      over(a6.centerX(), a6.top() - 80);
+      settle(0.5);
+      check(!A->headers()->addOpen(), "and closes when the pointer goes away again");
+      {
+        const SkRect box = A->headers()->masterRect(10), m = A->headers()->masterRect(0);
+        check(box.left() == a6.left() && box.right() == a7.right() && a6.right() == a7.left(), "Audio and Instrument are the two halves of the one box");
+        check(m.top() - box.bottom() >= 8 && box.top() - (m.top() - ui::ArrangeScreen::kAddH) >= 8, "the box has room above it and over the Master");
+      }
       over(a6.centerX(), a6.centerY());
       settle(0.07);
       shot("add-track-opens");
@@ -1234,7 +1245,7 @@ int main(int argc, char** argv) {
     std::string gone;
     for (const char* e : {"Save", "Save as…", "Open project…", "Quick export: mixdown", "Quick export: stems", "Export settings…", "MIDI learn", "Controllers…",
                           "Kick and bass lab…", "Level journey…", "Mono loss…", "High-pass hints…", "Gain staging…", "Undo", "Stop all sound (panic)", "Restart",
-                          "Song overview", "Interface and DAC…", "Workshop…", "Settings…", "Customise the Fortuan menu button…"})
+                          "Song overview", "Interface and DAC…", "Workshop…", "Settings…", "Customise transport bar"})
       if (!row(e)) gone += std::string(e) + "; ";
     check(gone.empty(), "the logo's right-click menu has the old entries" + (gone.empty() ? "" : " (missing: " + gone + ")"));
     shot("menu-logo");
@@ -1342,45 +1353,28 @@ int main(int argc, char** argv) {
       settle(0.6);
       check(S->masterDb < db0 - 0.5 && S->store().undoSteps().size() == undo1 + 1, "the wheel on the Mixer button turns the master, one undo step");
       A->undoRedo(false);
-      // Tutorial mode
-      click(A->helpButton());
-      check(A->tutorial() != nullptr, "the ? button starts Tutorial mode");
+      // Pointing: the app goes on working (lessons_test has the ? menu and the card's words)
+      A->toggleTutorial();
+      settle(0.1);
+      check(A->tutorial() != nullptr, "Point at things starts");
       const bool loop0 = S->loopOn;
       const SkRect lr = A->findControl("transport.loop")->view->winRect();
       app.pointer({PointerEvent::Move, lr.centerX(), lr.centerY()});
-      settle(1.2);
+      settle(0.4);
       shot("tutorial-loop");
       click(A->findControl("transport.loop")->view);
-      check(S->loopOn == loop0 && A->tutorial(), "in Tutorial mode a click changes nothing");
-      int seen = 0;  // a track whose header is on the screen
-      while (seen + 1 < (int)S->tracks.size() && A->headers()->buttonRect(seen, 0).top() < 40) ++seen;
-      const SkRect m0 = A->headers()->buttonRect(seen, 0), hw0 = A->headers()->winRect();
-      app.pointer({PointerEvent::Move, hw0.left() + m0.centerX(), hw0.top() + m0.centerY()});
-      settle(0.3);
-      shot("tutorial-mute");
-      std::function<bool(ui::View*, const std::string&)> says = [&](ui::View* v, const std::string& t) {
-        if (v->hidden()) return false;
-        if (v->describe() == t) return true;
-        for (auto& k : v->children()) if (says(k.get(), t)) return true;
-        return false;
-      };
-      check(A->tutorial() && says(A->tutorial(), "Mute"), "it explains a track's Mute button");
-      app.key({true, false, Key::Space});
-      check(!A->playing(), "in Tutorial mode the keys change nothing");
-      click(A->helpButton());
-      check(!A->tutorial(), "the ? button ends it");
-      click(A->helpButton());
+      check(S->loopOn != loop0 && A->tutorial(), "while pointing a click works as always");
+      click(A->findControl("transport.loop")->view);
       app.key({true, false, Key::Escape});
       settle(0.2);
-      check(!A->tutorial(), "Escape ends it");
+      check(!A->tutorial() && S->loopOn == loop0, "Escape ends it");
     }
     menuOf("transport.tempo");
-    check(row("Customise the tempo box…") && choose("Hide the tempo box"), "the tempo box has its menu");
+    check(row("Customise transport bar") && choose("Hide the tempo box"), "the tempo box has its menu");
     settle(0.2);
     check(A->tempoField()->hidden(), "Hide takes the tempo box off the bar");
-    menuOf("transport.loop");
     const float gw = A->findControl("transport.home")->group->bounds().width();
-    choose("Hide the Loop button");
+    A->hideControl("transport.loop", true);
     settle(0.2);
     check(A->findControl("transport.home")->group->bounds().width() < gw - 20, "a hidden button leaves no hole in its group");
     shot("bar-hidden");

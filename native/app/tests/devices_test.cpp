@@ -16,6 +16,7 @@
 
 #include "cast_sample.h"
 #include "core/text.h"
+#include "core/ui/type_value.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "devices/add_sketch.h"
@@ -172,6 +173,11 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[63] = lin;
     return r;
   }
+  if (type == "filter2") {  // Ring in key: its 32 notes, then how loud each one sounds
+    std::vector<float> r(64, 0.f);
+    for (size_t i = 0; i < 32; ++i) { r[i] = 57 + (float)i * 1.4f; r[32 + i] = lin * .5f * std::fabs((float)std::sin(t * 5 + (double)i)); }
+    return r;
+  }
   if (type == "serp") {  // what goes in, the lap, how much Hold takes, the loop, played; then once round the loop
     std::vector<float> r(53, 0.f);
     r[0] = r[3] = lin; r[1] = 180; r[2] = quiet ? 0.f : .3f; r[4] = 1;
@@ -321,7 +327,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 51 && n == 2159, "instrument presets: 2159 in 51 instruments");
+  check(with == 51 && n == 2162, "instrument presets: 2162 in 51 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -632,6 +638,9 @@ static void turnWaves(const std::string& out) {
     host.touch = [&](const DeviceState&, const std::string&, int) { ++told; };
     DeviceState s = DeviceState::fresh(d, cast ? "turn-cast" : "turn-table");
     if (cast) { s.s["acn"] = "1"; s.s["aco"] = "2"; s.v["acb"] = .05; s.v["ace"] = .9; }
+    StackView one;
+    one.both = false;  // the tab's own, large; both together are bothWaves() below
+    setPicView(s.id, one);
     auto* p = r.root->add<DevicePanel>(d, s, &host);
     r.settle();
     PictureView* pv = p->picture();
@@ -660,10 +669,10 @@ static void turnWaves(const std::string& out) {
     r.click(at(384 - 11, 10));
     check(picView(s.id).three, tag + ": and back in 3D");
     if (cast) {
-      r.click(at(384 - 68, 10));
+      r.click(at(384 - 110, 10));
       check(!picView(s.id).level, tag + ": Level evens the heights");
       shot("even");
-      r.click(at(384 - 68, 10));
+      r.click(at(384 - 110, 10));
     }
     check(told == 0 && p->state().same(s), tag + ": the switches belong to the picture alone");
     for (const std::string& k : cast ? std::vector<std::string>{"acb", "ace", "acj", "acz"} : std::vector<std::string>{"ap"}) {
@@ -693,6 +702,148 @@ static void turnWaves(const std::string& out) {
   };
   run(false);
   run(true);
+}
+
+// Ballistic's matrix as a table, and the pictures of what came with it: tools, Tone, looping envelopes, the two new filters
+static void ballisticMoves(const std::string& out) {
+  const DeviceDef& d = *Catalog::get().inst("venom");
+  Rig r(1600, 240);
+  DeviceHost host;
+  DeviceState s = DeviceState::fresh(d, "moves");
+  for (int k = 0; k < 16; ++k) for (const char* q : {"ms", "mt", "ma"}) s.v[q + std::to_string(k)] = 0;
+  auto* p = r.root->add<DevicePanel>(d, s, &host);
+  r.settle();
+  PictureView* pv = p->picture();
+  auto shot = [&](const std::string& n) { r.settle(); r.png(out + "/waves/moves-" + n + ".png", SkIRect::MakeXYWH(0, 0, 1600, 240)); };
+  auto v = [&](const std::string& k) { const auto it = p->state().v.find(k); return it == p->state().v.end() ? 0. : it->second; };
+  auto tab = [&](const char* n) { for (int i = 0; i < (int)d.tabs.size(); ++i) if (d.tabs[i].name == n) p->selectTab(i); r.settle(); };
+  tab("Matrix");
+  const SkRect b = pv->winRect();
+  auto at = [&](SkPoint q) { return SkPoint{b.left() + q.x(), b.top() + q.y()}; };
+  // find the cell of LFO 1 and Cutoff by what the picture says about it
+  auto cell = [&](const std::string& name) {
+    for (float y = 20; y < b.height(); y += 3) for (float x = 4; x < b.width(); x += 3) if (pv->hintAt({x, y}).rfind(name, 0) == 0) return SkPoint{x + 3, y + 3};
+    return SkPoint{-1, -1};
+  };
+  const SkPoint lfoCut = cell("LFO 1 \xE2\x96\xB8 Cutoff"), sprCut = cell("Spread \xE2\x96\xB8 Cutoff"), last = cell("Spread \xE2\x96\xB8 LFO 2 speed");
+  check(lfoCut.x() > 0 && sprCut.x() > lfoCut.x() && last.y() > sprCut.y(), "matrix table: every source above, every target at the side");
+  r.drag(at(lfoCut), at(lfoCut + SkPoint{0, -27}));
+  check(v("ms0") == 1 && v("mt0") == 1 && std::fabs(v("ma0") - .3) < .01, "matrix table: a drag up in an empty cell makes the link");
+  r.drag(at(sprCut), at(sprCut + SkPoint{0, 27}));
+  check(v("ms1") == 21 && v("mt1") == 1 && std::fabs(v("ma1") + .3) < .01, "matrix table: a drag down moves the other way round");
+  shot("matrix");
+  r.drag(at(lfoCut), at(lfoCut + SkPoint{0, 27}));
+  check(v("ms0") == 0 && v("mt0") == 0 && v("ma0") == 0 && v("ms1") == 21, "matrix table: back at the middle the link is free again");
+  r.click(at(sprCut), 2);
+  check(v("ms1") == 0 && v("ma1") == 0, "matrix table: a double-click clears a cell");
+  const float right = b.width() - 32;
+  r.click(at({right - 15, 10}));
+  check(pv->hintAt(sprCut).rfind("Spread", 0) != 0, "matrix table: List shows the sixteen links");
+  shot("list");
+  r.click(at({right - 47, 10}));
+  check(pv->hintAt(sprCut).rfind("Spread", 0) == 0, "matrix table: and Table brings the table back");
+  // sixteen links and no more: the seventeenth cell takes none
+  for (int k = 0; k < 16; ++k) { p->state(); r.drag(at(lfoCut + SkPoint{(float)(k % 8) * 15.1f, k < 8 ? 0.f : 14.f}), at(lfoCut + SkPoint{(float)(k % 8) * 15.1f, k < 8 ? -30.f : -16.f})); }
+  int used = 0;
+  for (int k = 0; k < 16; ++k) used += v("ms" + std::to_string(k)) != 0;
+  const std::string full = pv->hintAt(last);
+  check(used == 16 && full.find("all 16") != std::string::npos, "matrix table: sixteen links, then the hint says that all are taken");
+  r.drag(at(last), at(last + SkPoint{0, -40}));
+  int after = 0;
+  for (int k = 0; k < 16; ++k) after += v("mt" + std::to_string(k)) == 24;
+  check(after == 0, "matrix table: a full matrix keeps its links");
+  shot("full");
+  // the pictures
+  auto look = [&](const std::string& name, const char* on, std::vector<std::pair<const char*, const char*>> set, std::vector<std::pair<const char*, double>> num) {
+    DeviceState q = DeviceState::fresh(d, "moves");
+    for (auto& [k, x] : set) q.s[k] = x;
+    for (auto& [k, x] : num) q.v[k] = x;
+    p->setState(q);
+    tab(on);
+    shot(name);
+    return pv->handles();
+  };
+  auto has = [](const std::vector<PicHandle>& hs, const std::string& id) { for (auto& h : hs) if (h.id == id) return true; return false; };
+  check(has(look("lfo-tools", "LFO", {{"l1s", "11"}, {"l1t", "3"}, {"l1u", "8"}, {"l2s", "9"}}, {{"l1d", .4}}), "l1r"), "pictures: an LFO with two tools still has its rate to drag");
+  check(has(look("lfo-tone", "LFO", {{"l1h", "1"}, {"l2h", "1"}, {"l2t", "1"}}, {{"l1q", 90}}), "l1q"), "pictures: in Tone the same point sets the tone rate");
+  look("env-loop", "Env", {{"e1m", "1"}, {"e2m", "2"}, {"e3m", "1"}, {"elp", "8"}}, {});
+  check(has(look("phaser", "Filter", {{"ft", "9"}}, {{"fcl", .3}, {"fr", .6}}), "fcl"), "pictures: the Phaser has its Colour to drag");
+  look("crusher", "Filter", {{"ft", "10"}}, {{"fcl", .4}});
+  check(!has(look("lowpass", "Filter", {{"ft", "0"}}, {}), "fcl"), "pictures: a low-pass has none");
+  look("mix", "Mix", {}, {{"aks", 2}});
+  look("stack", "Wavetable A", {}, {{"aks", 2}});
+}
+
+// Ballistic's two wavetables beside each other: which is which, their sliders, and the rail with the numbers 1 to 16
+static void bothWaves(const std::string& out) {
+  giveTestCast();
+  const DeviceDef& d = *Catalog::get().inst("venom");
+  Rig r(1600, 240);
+  DeviceHost host;
+  int told = 0;
+  host.changed = [&](const DeviceState&, const std::string&) { ++told; };
+  host.touch = [&](const DeviceState&, const std::string&, int) { ++told; };
+  DeviceState s = DeviceState::fresh(d, "both-waves");
+  s.s["bw"] = "8";
+  s.v["bl"] = .6;
+  s.v["bp"] = .3;
+  auto* p = r.root->add<DevicePanel>(d, s, &host);
+  r.settle();
+  PictureView* pv = p->picture();
+  const SkRect b = pv->winRect();
+  auto at = [&](SkPoint q) { return SkPoint{b.left() + q.x(), b.top() + q.y()}; };
+  auto shot = [&](const std::string& n) { r.png(out + "/waves/both-" + n + ".png", SkIRect::MakeXYWH(0, 0, 1600, 240)); };
+  auto find = [&](const std::string& id) { for (auto& h : pv->handles()) if (h.id == id) return SkPoint{h.x, h.y}; return SkPoint{-1, -1}; };
+  auto val = [&](const char* k) { return p->state().get(d, k); };
+  check(d.tabs.size() == 10 && d.tabs[0].name == "Wavetable A" && d.tabs[1].name == "Wavetable B" && !d.tabs[0].tip.empty() && !d.tabs[1].tip.empty(), "two waves: the tabs say that they are two wavetables");
+  check(picView(s.id).both && find("ap").x() > 0 && find("bp").x() > b.width() / 2 && find("al").x() < b.width() / 2 && find("bl").x() > b.width() / 2, "two waves: both show from the start, each with its own two sliders");
+  shot("usual");
+  // the rail: 1 is the front, 16 the back; the stack stays as it is turned
+  const StackView usual = picView(s.id);
+  for (const char* k : {"ap", "bp"}) {
+    const bool B = k[0] == 'b';
+    const SkPoint from = find(std::string(k) + "rail");
+    r.drag(at(from), at(from + SkPoint{300, -200}));
+    check(val(k) > .99, std::string("rail of ") + k + ": pulled to the far end it is the last wave");
+    const SkPoint back = find(std::string(k) + "rail");
+    r.drag(at(back), at(back + SkPoint{-300, 200}));
+    check(val(k) < .01, std::string("rail of ") + k + ": pulled to the near end it is the first wave");
+    const SkPoint front = find(std::string(k) + "rail"), mid{(front.x() + back.x()) / 2, (front.y() + back.y()) / 2};
+    r.click(at(mid));
+    check(val(k) > .3 && val(k) < .7, std::string("rail of ") + k + ": a press on its middle goes there");
+    check(p->tab() == (B ? 1 : 0), std::string("rail of ") + k + ": the controls beside the picture are its own");
+    shot(std::string("rail-") + k);
+  }
+  check(picView(s.id) == usual, "two waves: sliding on the rail never turned them");
+  // the sliders: a press goes there, a double-click goes back
+  const SkPoint bar = find("al");
+  r.click(at({80, bar.y()}));
+  check(val("al") < .15 && p->tab() == 0, "two waves: a press on A's level bar sets it, and A's controls come");
+  r.click(at({80, bar.y()}), 2);
+  check(std::fabs(val("al") - .8) < 1e-6, "two waves: a double-click gives A's level back");
+  // the room between: turning, and a plain click for the other one's controls
+  const int before = told;
+  r.click(at({400, 60}));
+  check(p->tab() == 1 && picView(s.id) == usual && told == before, "two waves: a click on B's waves brings B's controls and changes nothing");
+  r.drag(at({400, 60}), at({460, 80}));
+  check(!(picView(s.id) == usual) && p->tab() == 1 && told == before, "two waves: a drag turns both");
+  shot("turned");
+  r.drag(at({100, 60}), at({160, 80}));
+  check(p->tab() == 1, "two waves: turning on A's side leaves the controls alone");
+  // one large, and both again
+  r.click(at({580 - 32 - 68, 10}));
+  check(!picView(s.id).both && find("ap").x() < 0 && find("bp").x() > 0, "two waves: A + B off shows the tab's own alone");
+  shot("alone");
+  r.click(at({384 - 68, 10}));
+  check(picView(s.id).both, "two waves: and both again");
+  // a recorded sound beside a table
+  DeviceState c = p->state();
+  c.s["acn"] = "1";
+  c.s["aco"] = "2";
+  p->setState(c);
+  r.settle();
+  check(find("ap").x() < 0 && find("acb").x() > 0 && find("ace").x() > find("acb").x() && find("bp").x() > 0, "two waves: a recorded sound beside a table");
+  shot("cast");
 }
 
 // the numbers in the corner of every device, with the mark for a big jump and a merged device's mode switch beside them,
@@ -787,11 +938,15 @@ void sketchChecks(const std::string&) {
   for (int i = 0; i < 30; ++i) got.insert(idAt(dressSong(song({inst("t" + std::to_string(i * 7919), "pno")})), 0));
   check(got.size() >= 8, "one piano in thirty songs: " + std::to_string(got.size()) + " drawings");
 
+  const Value bare = dressSong(song({audio("x", "Audio 1"), audio("y", "Audio 2"), audio("z", "Audio 3")}));
+  check(!idAt(bare, 0).empty() && !idAt(bare, 1).empty() && !idAt(bare, 2).empty() && idAt(bare, 0) != idAt(bare, 1) && idAt(bare, 1) != idAt(bare, 2) && idAt(bare, 0) != idAt(bare, 2),
+        "a new song of empty audio tracks: a drawing each, " + idAt(bare, 0) + ", " + idAt(bare, 1) + ", " + idAt(bare, 2));
+
   fm::Store st;
   st.load(dressSong(song({inst("a", "pno"), inst("b", "drums"), audio("c", "Audio 3"), audio("d", "Vocals")})));
   st.prepare([&](fm::Tx& tx) { dressSong(tx, st.root()); });
   const std::string a = idAt(st.root(), 0), b = idAt(st.root(), 1), d = idAt(st.root(), 3);
-  check(!a.empty() && !b.empty() && a != b && idAt(st.root(), 2).empty() && !d.empty(), "an empty track waits, one named Vocals has its drawing: " + a + ", " + b + ", " + d);
+  check(!a.empty() && !b.empty() && a != b && !idAt(st.root(), 2).empty() && idAt(st.root(), 2) != a && !d.empty(), "an empty track has a drawing like any other, one named Vocals one that fits: " + a + ", " + b + ", " + d);
   auto edit = [&](const fm::Path& p, Value v) { fm::Tx t = st.begin("edit"); t.set(p, std::move(v)); t.commit(); };
   for (auto& L : std::vector<std::vector<Value>>{{fx("reverb")}, {fx("reverb"), fx("delay"), fx("crush")}, {fx("crush")}, {}}) {
     edit(trackPath(0, "fx"), fm::makeArr(std::vector<Value>(L)));
@@ -799,10 +954,10 @@ void sketchChecks(const std::string&) {
   }
   edit(trackPath(1, "name"), S("Other"));
   check(idAt(st.root(), 0) == a && idAt(st.root(), 1) == b, "effects come and go, the drawings stay");
-  edit(trackPath(2, "fx"), fm::makeArr({fx("delay")}));
   const std::string c = idAt(st.root(), 2);
+  edit(trackPath(2, "fx"), fm::makeArr({fx("delay")}));
   edit(trackPath(2, "fx"), fm::makeArr({fx("reverb"), fx("delay")}));
-  check(!c.empty() && idAt(st.root(), 2) == c, "an audio track gets one with its first effect and keeps it: " + c);
+  check(!c.empty() && idAt(st.root(), 2) == c, "an empty track keeps its drawing with its first effects: " + c);
   edit(trackPath(1, "inst"), obj({{"preset", S("pad")}}));
   check(trackSketch(st.root().get("tracks").at(1)) && sketchFit(*trackSketch(st.root().get("tracks").at(1)), st.root().get("tracks").at(1)) > 0, "another instrument: one that fits it, " + idAt(st.root(), 1));
   st.undo();
@@ -850,6 +1005,8 @@ int main(int argc, char** argv) {
     instSettings();
     touchPictures(out);
     turnWaves(out);
+    bothWaves(out);
+    ballisticMoves(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1067,6 +1224,30 @@ int main(int argc, char** argv) {
     check(ui::flatRun(0xff000000, 0xffffffff) == 0xff808080 && ui::flatRun(0x80ff0000, 0x00000000) == 0x40ff0000, "the one colour of a run lies in the middle, and a run into nothing keeps its colour");
   }
 
+  {  // ---- the filters of 25 Dec 2026: only the dials of the chosen model are there; the Type and the Tone say where they stand
+    auto shows = [](const char* type, const char* choice, const char* word, const char* dial) {
+      Rig r(1600, 240);
+      DeviceHost host;
+      DeviceState s = DeviceState::fresh(*Catalog::get().fx(type), "d1");
+      s.s[choice] = word;
+      auto* p = r.root->add<DevicePanel>(*Catalog::get().fx(type), s, &host);
+      r.settle();
+      const View* v = p->dial(dial);
+      if (!v) return false;
+      for (; v && v != p; v = v->parent()) if (v->hidden()) return false;
+      return true;
+    };
+    bool ok = true;
+    for (const char* m : {"ladder", "svf12", "dial", "crunch", "switched", "ring"}) {
+      const std::string w = m;
+      ok = ok && shows("filter2", "model", m, "ty") == (w == "dial") && shows("filter2", "model", m, "dirt") == (w == "crunch" || w == "switched") && shows("filter2", "model", m, "mat") == (w == "ring") && shows("filter2", "model", m, "freq");
+    }
+    check(ok && shows("afilt", "type", "dial", "ty") && !shows("afilt", "type", "lp24", "ty"), "Filter and Auto Filter: Type, Dirt and Material stand there with their own model only");
+    const ParamDef &ty = *cat.fx("filter2")->param("ty"), &tn = *cat.fx("util")->param("tone"), &mt = *cat.fx("filter2")->param("mat");
+    check(ty.format(0) == "Low" && ty.format(33.3) == "Band" && ty.format(50) == "Band/High" && ty.format(100) == "Notch" && tn.format(0) == "Flat" && tn.format(-40) == "Darker 40" && tn.format(25) == "Thinner 25" && mt.format(0) == "Plate" && mt.format(100) == "Skin",
+          "Type, Tone and Material say where they stand (" + ty.format(50) + ", " + tn.format(-40) + ", " + mt.format(40) + ")");
+  }
+
   // ---- every panel
   int maxW = 0, worstOverflow = 0;
   double worstMs = 0;
@@ -1199,6 +1380,8 @@ int main(int argc, char** argv) {
   }
   touchPictures(out);
   turnWaves(out);
+  bothWaves(out);
+  ballisticMoves(out);
 
   // ---- interaction on the Compressor
   {
@@ -1311,6 +1494,29 @@ int main(int argc, char** argv) {
                 ui::Dial::change("\xE2\x88\x92" "6.0 dB", "\xE2\x88\x92" "9.5 dB") == "\xE2\x88\x92" "3.5" && ui::Dial::change("20 %", "65 %") == "+45" &&
                 ui::Dial::change("Off", "Slow").empty() && ui::Dial::change("0 %", "12 %").empty(),
             "dial: the change in short");
+      // the ruler under it: marks at round values, exactly where the dial says them
+      auto exact = [&](ui::Dial* dl, const std::string& what) {
+        bool right = true;
+        int longs = 0;
+        for (const ui::RulerMark& m : dl->ruler()) {
+          const ui::TypedNumber n = ui::readNumber(dl->format(m.t));
+          right = right && n.ok && std::fabs(n.v - m.n) <= std::max(0.051, std::fabs(m.n) * 0.006);
+          longs += m.size == 2;
+        }
+        check(right && longs >= 2 && (int)dl->ruler().size() > longs, what + ": " + std::to_string(dl->ruler().size()) + " marks, " + std::to_string(longs) + " long ones, all at their values");
+      };
+      exact(ratio, "ruler: ratio");
+      exact(thr, "ruler: threshold");
+      auto sizeAt = [](const std::vector<ui::RulerMark>& m, double n) { for (const ui::RulerMark& q : m) if (std::fabs(q.n - n) < 1e-6) return q.size; return -1; };
+      auto pct = [](float v) { return std::to_string((int)std::lround(v * 100)) + " %"; };
+      const auto std1 = ui::rulerMarks(pct, 0, 120, false, 400), lead = ui::rulerMarks(pct, 0, 260, true, 400);
+      check(std1.size() == 21 && sizeAt(std1, 50) == 2 && sizeAt(std1, 55) == 1 && sizeAt(std1, 60) == 2 && sizeAt(std1, 53) < 0, "ruler: long at 50 and 60, shorter at 55, none at 53");
+      check(lead.size() == 101 && sizeAt(lead, 50) == 2 && sizeAt(lead, 55) == 1 && sizeAt(lead, 53) == 0, "ruler of a lead: a short one for each percent, too");
+      const auto hz = ui::rulerMarks([](float v) { const double f = 20 * std::pow(1000, v); char b[24]; std::snprintf(b, sizeof b, f >= 1000 ? "%.2f kHz" : "%.0f Hz", f >= 1000 ? f / 1000 : f); return std::string(b); }, 0, 260, true, 400);
+      check(sizeAt(hz, 100) == 2 && sizeAt(hz, 1000) == 2 && sizeAt(hz, 10000) == 2 && sizeAt(hz, 2000) >= 0 && sizeAt(hz, 1500) <= 1, "ruler: a frequency has the marks of a log ruler");
+      const auto msStd = ui::rulerMarks([](float v) { const double f = std::pow(2000, v); char b[24]; std::snprintf(b, sizeof b, f < 9.95 ? "%.1f ms" : "%.0f ms", f); return std::string(b); }, 0, 120, false, 400);
+      check(sizeAt(msStd, 1) == 2 && sizeAt(msStd, 10) == 2 && sizeAt(msStd, 100) == 2 && sizeAt(msStd, 1000) == 2 && sizeAt(msStd, 20) >= 0 && sizeAt(msStd, 50) >= 0, "ruler: and so has a time on a small dial: 1, 2, 5, 10");
+      check(ui::rulerMarks([](float v) { return "C" + std::to_string((int)(v * 8)); }, 0, 120, false, 400).size() == 21, "ruler: names get a mark for each twentieth of the travel");
     }
     double r0 = p->state().get(*d, "ratio");
     double t0v = p->state().get(*d, "threshold");
@@ -2479,7 +2685,7 @@ int main(int argc, char** argv) {
             surf->peekPixels(&pm);
             int in = 0, out = 0;
             for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (*pm.addr32(x, y) >> 24) ++(x >= kRim && x < w - kRim && y >= kRim && y < h - kRim ? in : out);
-            if (!in && name == "new") still += " " + d.type;
+            if (!in && name == (d.type == "filter2" ? "p4-plate" : "new")) still += " " + d.type;
             if (out) over += " " + d.type + "/" + name;
           }
         }
@@ -3315,8 +3521,8 @@ int main(int argc, char** argv) {
     auto labels = [](const std::vector<ui::MenuItem>& L) { std::string o; for (auto& m : L) o += m.label + (m.disabled || m.head ? "#;" : ";"); return o; };
     auto pick = [&](std::vector<ui::MenuItem> L, const std::string& starts) { for (auto& m : L) if (m.run && m.label.rfind(starts, 0) == 0) { m.run(); break; } r.settle(); };
     deviceClip() = fm::Value();
-    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
-    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;Slide on the pads;Dice\xE2\x80\xA6;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
+    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Fold;Fold all;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
+    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;Slide on the pads;Dice\xE2\x80\xA6;-;Fold all;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
     PointerEvent rc;
     SkRect pr = dock->chain()->panel("c1")->picture()->winRect();
     rc.x = pr.left() + 30; rc.y = pr.bottom() - 20; rc.button = 1; rc.kind = PointerEvent::Down;

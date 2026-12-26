@@ -330,9 +330,11 @@ class MacWindow : public fn::Host {
     [cursor set];
     [((NSView*)view).window invalidateCursorRectsForView:(NSView*)view];
   }
-  NSCursor* pictures[3] = {};
+  NSCursor* pictures[fn::kOwnCursors] = {};
   NSCursor* picture(fn::Cursor c) {  // our own shapes, drawn once at twice the size (sharp on Retina)
-    NSCursor* __strong& made = pictures[(int)c - (int)fn::Cursor::Pen];
+    const int i = fn::ownCursor(c);
+    if (i < 0 || i >= fn::kOwnCursors) return NSCursor.arrowCursor;
+    NSCursor* __strong& made = pictures[i];
     if (made) return made;
     std::vector<uint32_t> px;
     int side = 0;
@@ -472,7 +474,14 @@ class MacWindow : public fn::Host {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{ if (placeWaits) keepPlace(); });
   }
   void minimize() override { [window miniaturize:nil]; }
-  void quit() override { [NSApp terminate:nil]; }
+  // at the next turn of the event loop: a save panel that has just been answered is still on the window
+  void quit() override { [NSApp performSelector:@selector(terminate:) withObject:nil afterDelay:0]; }
+  void toFront() override {
+    if (window.miniaturized) [window deminiaturize:nil];
+    [NSApp unhide:nil];
+    [window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+  }
   NSRect imeRect = NSMakeRect(40, 200, 10, 20);  // view points (flipped), from the focused text field's caret
   void setTextInputRect(float x, float y, float w, float h) override { imeRect = NSMakeRect(x, y, w, h); }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
@@ -726,6 +735,7 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   pe.button = b;
   pe.clicks = (k == fn::PointerEvent::Down || k == fn::PointerEvent::Up) ? (int)e.clickCount : 0;
   pe.mods = modsOf(e.modifierFlags);
+  if (k == fn::PointerEvent::Down) pe.held = (int)NSEvent.pressedMouseButtons;
   _host->core->pointer(pe);
 }
 // only the empty places of the song tabs' row move the window, never a tab or a button there (that is asked in mouseDown)
@@ -888,15 +898,22 @@ std::string MacWindow::checkTop() {
 // the window check (--selftest-window): 2 s with every frame presented, then 2 s as in use, where unchanged frames are skipped
 void MacWindow::selftestStep(double now) {
   if (selftestDir.empty()) return;
+  core->askToSave = false;
   if (selftestStart < 0) selftestStart = now;
   if (now - selftestStart < 2) core->ui().presentNext();
   if (now - selftestStart > 3 && topCheck.empty()) topCheck = checkTop();
   if (now - selftestStart <= 4) return;
+  int own = 0;  // every pointer shape, twice: the first time draws our own ones, the second takes the kept ones
+  for (int round = 0; round < 2; ++round)
+    for (int c = 0; c < fn::kCursors; ++c) {
+      setCursor((fn::Cursor)c);
+      if (round && fn::ownCursor((fn::Cursor)c) >= 0 && cursor == pictures[fn::ownCursor((fn::Cursor)c)]) ++own;
+    }
   const auto& st = core->stats();
   std::ofstream(selftestDir + "/window.json")
       << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
       << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-      << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"top\":" << topCheck << "}\n";
+      << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"ownCursors\":" << own << ",\"top\":" << topCheck << "}\n";
   [NSApp terminate:nil];
 }
 
@@ -995,7 +1012,7 @@ static SEL editInSheet(fn::Command c) {
     _main->core->key({true, (bool)e.isARepeat, keyOf(e), modsOf(e.modifierFlags), posOf(e), padOf(e)});
     return;
   }
-  if (_main && _main->core) _main->core->command((fn::Command)item.tag);
+  if (_main && _main->core) _main->core->command((fn::Command)item.tag, e.type == NSEventTypeKeyDown);  // a key can mean something else (Cmd+T with a marquee)
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
   if (_main && _main->core && item.action == @selector(menuCommand:)) {
@@ -1009,7 +1026,10 @@ static SEL editInSheet(fn::Command c) {
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a {
-  return !_main || !_main->core || _main->core->closeAsked() ? NSTerminateNow : NSTerminateCancel;
+  // log out, restart and shut down say so in the event that asks the app to end: nothing may hold them up
+  const OSType why = [[NSAppleEventManager.sharedAppleEventManager.currentAppleEvent attributeDescriptorForKeyword:kAEQuitReason] typeCodeValue];
+  const bool system = why != 0 && why != kAEQuitAll;
+  return !_main || !_main->core || _main->core->closeAsked(system) ? NSTerminateNow : NSTerminateCancel;
 }
 - (BOOL)windowShouldClose:(NSWindow*)w { return !_main || !_main->core || _main->core->closeAsked(); }
 // settings, session, crash guard; then the app's core goes while everything it uses still exists. Left to exit(), it went
@@ -1036,8 +1056,16 @@ static SEL editInSheet(fn::Command c) {
   _main->placeButtons();
   _main->placeMoved();
 }
-- (void)windowDidBecomeKey:(NSNotification*)n { if (_main) _main->placeButtons(); }
-- (void)windowDidResignKey:(NSNotification*)n { if (_main) _main->placeButtons(); }
+- (void)windowDidBecomeKey:(NSNotification*)n {
+  if (!_main) return;
+  _main->placeButtons();
+  if (_main->core) _main->core->modifiers(modsOf(NSEvent.modifierFlags));  // the ones that are held now
+}
+- (void)windowDidResignKey:(NSNotification*)n {
+  if (!_main) return;
+  _main->placeButtons();
+  if (_main->core) _main->core->keysLost();  // no key-up comes from here on (another window, another app, Cmd+Tab)
+}
 - (void)windowWillEnterFullScreen:(NSNotification*)n { if (_main) { if (_main->placeWaits) _main->keepPlace(); _main->setFull(true); } }
 - (void)windowDidEnterFullScreen:(NSNotification*)n { if (_main) { _main->fullLater = false; _main->keepPlace(); } }
 - (void)windowDidFailToEnterFullScreen:(NSWindow*)w { if (_main) _main->setFull(false); }
@@ -1049,6 +1077,7 @@ static SEL editInSheet(fn::Command c) {
 - (void)applicationDidResignActive:(NSNotification*)n {
   if (!_main || !_main->core) return;
   _main->keys.front(false);
+  _main->core->keysLost();
   _main->core->appShown(false);
 }
 - (void)applicationDidBecomeActive:(NSNotification*)n {

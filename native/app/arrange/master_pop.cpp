@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/mini_mixer.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "core/ui/materials.h"
@@ -156,6 +157,7 @@ void ArrangeScreen::toggleMasterPop() {
   Window* w = window();
   if (!w || !fSong) return;
   if (*fMasterPop) { w->closeLayer(*fMasterPop); return; }
+  if (fMini) fMini->drop();
   auto v = std::make_unique<MasterPop>(this, fMasterPop);
   *fMasterPop = v.get();
   const SkRect r = fMixerBtn->winRect();
@@ -190,6 +192,7 @@ void ArrangeScreen::setMaster(double db, bool commit) {
       if (fMixer) fMixer->commit(false);
       edited(false);
     }
+    mixerFaderDone();
   }
   fHeaders->invalidate();
   if (*fMasterPop) (*fMasterPop)->refresh();

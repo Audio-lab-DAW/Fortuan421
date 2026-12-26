@@ -31,6 +31,8 @@ struct PointerEvent {
   int button = 0;      // 0 left, 1 right, 2 middle, 3 and up the side buttons (a view that did not ask for them gets 2: View::sideButtons)
   int clicks = 1;
   uint32_t mods = 0;
+  int held = -1;       // with Down: the buttons that are down now, one bit each (1 << button); -1 = the platform does not say. It
+                       // tells a second button beside a held one from a press whose release never came (Window::route)
 };
 
 struct ScrollEvent {
@@ -144,6 +146,11 @@ struct FrameTiming {
 // The pointer's shape. None = no wish of its own: the view above decides, an arrow at the end. Pen, Curve and Scissors are
 // pictures of our own (cursorPicture), the rest are the system's.
 enum class Cursor : uint8_t { None, Arrow, Point, Text, SizeH, SizeV, Grab, Grabbing, Cross, Copy, Move, No, Pen, Curve, Scissors, Stretch };
+// Each platform keeps one entry per shape: size those tables with these, never with a number (Stretch was once added
+// past the end of the Mac's table, and Shift over a clip's edge crashed the app). A new shape goes last: name it here.
+constexpr int kCursors = (int)Cursor::Stretch + 1;
+constexpr int kOwnCursors = kCursors - (int)Cursor::Pen;  // Pen and all after it are cursorPicture's
+constexpr int ownCursor(Cursor c) { return (int)c - (int)Cursor::Pen; }  // below 0: a system shape
 // a picture shape as 24 x 24 points of premultiplied RGBA at `scale`, with its hot spot in points; false = a system shape
 bool cursorPicture(Cursor c, float scale, std::vector<uint32_t>& rgba, int& side, float& hotX, float& hotY);
 
@@ -204,6 +211,7 @@ class Host {
   virtual void popMenuBar(float x, float y) {}  // the whole menu bar as one menu at this window point (WindowTop::menu)
   virtual void minimize() = 0;
   virtual void quit() = 0;
+  virtual void toFront() {}  // a question waits in the window: not minimised any more, in front of other apps
   virtual std::string settingsDir() = 0;  // own folder, never the Electron app's ("Fortuan Native")
   // The user's library (core/library.h): a folder a person finds and can copy to another computer. Tests and the browser keep
   // it with the settings; the apps have it in Music/Fortuan, where other music programs keep theirs too.

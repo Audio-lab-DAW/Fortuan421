@@ -77,14 +77,87 @@ bool Registry::run(const std::string& id) {
   auto f = c->run;  // the command may re-register commands
   const std::string ran = id;  // `id` may live in a command that is replaced meanwhile
   if (onRun) onRun(ran, false);
-  f();
+  if (!fWin) f();
+  else {
+    const std::string by = mark(ran);  // before it runs: it may select something else
+    const ui::View* before = fWin->asked;
+    fWin->asked = nullptr;
+    fMarked = false;
+    f();
+    // a command that runs another one ("Settings" stands in two menus): the inner name counts, so either of them closes it
+    if (!fMarked && fWin->asked && fWin->hasLayer(fWin->asked) && !fWin->isNotice(fWin->asked)) {
+      fWin->setBy(fWin->asked, by);
+      fMarked = true;
+    }
+    if (!fWin->asked) fWin->asked = const_cast<ui::View*>(before);
+  }
   if (onRun) onRun(ran, true);
   return true;
 }
 
-bool Registry::runKey(const std::string& id) {
+// The window of a clip, a track or a device is another one when something else is selected: then it opens for that.
+std::string Registry::mark(const std::string& id) const {
+  for (const char* of : {"clip.", "audio.", "track.", "fx.", "inst.", "auto."})
+    if (id.rfind(of, 0) == 0) return id + "|" + (about ? about() : "");
+  return id;
+}
+
+bool Registry::isOpen(const std::string& id) const {
+  if (!fWin) return false;
+  const std::string m = mark(id);
+  if (fWin->openedBy(m)) return true;
+  const auto it = fRuns.find(id);
+  return it != fRuns.end() && it->second != m && fWin->openedBy(it->second);
+}
+
+bool Registry::tap(const std::string& id) {
   const CommandDef* c = find(id);
-  return (c && onKey && (!allowed || allowed(*c)) && onKey(*c)) || run(id);
+  if (!c) return false;
+  if (!fWin) return run(id);
+  if (c->shut && c->shut()) return true;
+  auto close = [&](const std::string& by) {
+    View* v = fWin->openedBy(by);
+    if (!v) return false;
+    const View* f = fWin->focused();
+    const bool writing = f && f->typing();
+    if (!v->movable && writing) return false;  // a name that is written in its place stays
+    if (fWin->repeating) return true;          // a held key does not flicker
+    if (v->question && !writing) return true;  // yes or no: it waits for the answer; one that asks for a text closes
+    if (fWin->behindOver(v)) return fWin->bringBack(v);  // behind the Mixer: first in front
+    return fWin->again(v);
+  };
+  if (c->acts) return run(id);
+  if (!c->checked) {  // one with a tick does its own switching
+    if (close(mark(id))) return true;
+    if (const auto it = fRuns.find(id); it != fRuns.end() && close(it->second)) return true;
+  }
+  // The window may be there from somewhere else (a menu of another window, the palette): then the command only brought it
+  // forward, or opened it a second time over the first. Both mean that it was asked for again.
+  struct Was { View* v; std::string by, name; bool front; };
+  std::vector<Was> was;
+  for (View* v : fWin->layers()) if (v->movable && !v->question) was.push_back({v, fWin->byOf(v), Window::layerName(v), !fWin->behindOver(v)});
+  const std::string ran = id;
+  if (!run(ran)) return false;
+  View* v = fWin->asked;
+  if (!v || !fWin->hasLayer(v)) return true;
+  const std::string by = fWin->byOf(v);
+  if (by.empty()) return true;
+  if (by != mark(ran)) fRuns[ran] = by;
+  const std::string name = Window::layerName(v);
+  for (const Was& w : was) {
+    if (w.v == v) { if (w.front && w.by.empty()) fWin->again(v); break; }
+    if (w.by == by && !name.empty() && w.name == name) {
+      if (w.front) { fWin->shut(v); fWin->shut(w.v); }  // (the older one may be gone: it was replaced)
+      break;
+    }
+  }
+  return true;
+}
+
+bool Registry::runKey(const std::string& id, bool second) {
+  const CommandDef* c = find(id);
+  if (c && !second && keyMeans && (!allowed || allowed(*c)) && keyMeans(*c)) return true;
+  return (c && onKey && (!allowed || allowed(*c)) && onKey(*c)) || tap(id);
 }
 
 void Registry::used(const std::string& id) {
@@ -205,15 +278,17 @@ std::vector<ui::MenuItem> Registry::menuFor(const std::string& group) const {
     m.shortcut = shortcutText(c.key, c.mods);
     m.disabled = c.enabled && !c.enabled();
     if (c.checked) { m.check = true; m.checked = c.checked(); }
+    else if (isOpen(c.id)) m.check = m.checked = true;
     std::string id = c.id;
     Registry* self = const_cast<Registry*>(this);
-    m.run = [self, id] { self->run(id); };
+    m.run = [self, id] { self->tap(id); };
     items.push_back(std::move(m));
   }
   return items;
 }
 
 void Registry::install(Window& w) {
+  fWin = &w;
   std::vector<Shortcut> list;
   for (auto& c : fCmds) {
     if (c.key == Key::Unknown || !c.where.empty()) continue;  // an area's own keys: the area asks keyed()
@@ -221,7 +296,7 @@ void Registry::install(Window& w) {
     list.push_back({c.key, c.mods, [this, id] { runKey(id); }, c.title, "cmd"});
   }
   for (auto& s : second)
-    if (s.where.empty() && free(s)) list.push_back({s.key, s.mods, [this, id = s.id] { runKey(id); }, s.id, "cmd"});
+    if (s.where.empty() && free(s)) list.push_back({s.key, s.mods, [this, id = s.id] { runKey(id, true); }, s.id, "cmd"});
   for (auto& q : quiet)
     if (q.where.empty() && !keyed("", q.key, q.mods)) list.push_back({q.key, q.mods, [this, t = q.what] { if (onQuiet) onQuiet(t); }, "", "cmd"});
   w.replaceShortcuts("cmd", std::move(list));  // again after a change: no stale or doubled keys
@@ -261,7 +336,7 @@ bool Registry::press(const std::string& where, const KeyEvent& e) {
     if (k == Key::Unknown) continue;
     const CommandDef* c = keyed(where, k, mods);
     if (!c && k == e.pad) c = keyed("", k, mods);
-    if (c) return runKey(c->id);
+    if (c) return runKey(c->id, c->key != k || c->mods != mods);
     for (auto& q : quiet)
       if (q.key == k && q.mods == mods && (q.where == where || (k == e.pad && q.where.empty())) && !keyed("", k, mods)) {
         if (onQuiet) onQuiet(q.what);
@@ -279,7 +354,10 @@ bool Registry::setKey(const std::string& id, Key key, uint32_t mods, const std::
 
 std::string Registry::keyText(const std::string& id) const {
   const CommandDef* c = find(id);
-  return c ? shortcutText(c->key, c->mods) : "";
+  if (!c) return "";
+  if (c->key == Key::Unknown || !covered || !covered(c->key, c->mods)) return shortcutText(c->key, c->mods);
+  for (auto& s : second) if (s.id == id && free(s) && !covered(s.key, s.mods)) return shortcutText(s.key, s.mods);
+  return "";
 }
 
 bool Registry::free(const SecondKey& s) const {
@@ -291,7 +369,10 @@ bool Registry::free(const SecondKey& s) const {
 
 std::string Registry::keysText(const std::string& id) const {
   std::string t = keyText(id);
-  for (auto& s : second) if (s.id == id && free(s)) t += (t.empty() ? "" : " / ") + shortcutText(s.key, s.mods);
+  for (auto& s : second) {
+    if (s.id != id || !free(s) || (covered && covered(s.key, s.mods))) continue;
+    if (const std::string k = shortcutText(s.key, s.mods); k != t) t += (t.empty() ? "" : " / ") + k;
+  }
   return t;
 }
 

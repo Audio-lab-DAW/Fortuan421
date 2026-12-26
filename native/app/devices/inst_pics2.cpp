@@ -619,6 +619,16 @@ void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   }
   vline(c, G.x(pos), G.H0, G.Hb, stroke(white(.18f), 1, true));
   hline(c, std::clamp(G.y(cut), 10.f, G.h - 8), 8, G.WL, stroke(white(.18f), 1, true));
+  // Spread: where each unison voice reads the table and where its filter stands
+  const int voices = (int)std::lround(clampd(v("uni", 1), 1, 5));
+  const double sp = v("spos", 0) / 100, sc = v("scut", 0) / 100;
+  if (voices > 1 && (sp != 0 || sc != 0))
+    for (int k = 0; k < voices; ++k) {
+      const double at = k * 2. / (voices - 1) - 1;
+      const float X = G.x(clampd(pos + at * sp / 2, 0, 1)), Y = std::clamp(G.y(clampd(cut * std::pow(2., at * sc * 3), 60, 18000)), 10.f, G.h - 8);
+      c->drawCircle(X, Y, 2.5f, stroke(withAlpha(kCyan, .75f), 1.2f));
+      if (sp != 0) vline(c, X, G.H0 - 3, G.H0 + 4, stroke(kCyan, 1.2f));
+    }
   text(c, a, std::string(tableName(wt)) + " · position " + pct(pos * 100), 8, 11, white(.6f), 9);
   text(c, a, "drag: left / right position, up / down cutoff · " + hzText(cut), 8, G.h - 3, white(.4f), 8);
 }

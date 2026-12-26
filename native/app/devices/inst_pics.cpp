@@ -530,7 +530,7 @@ void kickPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
   for (int q = 0; q < 20 && G.x(st) < 40; ++q) st *= 2;
   for (double s = 0; s <= G.T && G.x(s) < G.pw - 36; s += st) {
     vline(c, G.x(s), 0, h, stroke(white(.05f), 1));
-    text(c, a, s < 1 ? fmt("%.0fms", s * 1000) : fmt("%.2fs", s), G.x(s) + 3, 10, white(.3f), 9);
+    if (G.x(s) >= u.tools) text(c, a, s < 1 ? fmt("%.0fms", s * 1000) : fmt("%.2fs", s), G.x(s) + 3, 10, white(.3f), 9);  // not under the picture's buttons
   }
   auto scale = [&](float y, const std::string& t) {
     hline(c, y, 0, G.pw, stroke(white(.05f), 1));
@@ -699,7 +699,8 @@ void fractalPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
     if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
   }
   area(c, p, G.x0, G.x1, G.y1, down(G.y0, G.y1, withAlpha(kPink, .55f), withAlpha(kPink, .08f)), stroke(kPink, 1.4f));
-  if (u.draw) text(c, a, "Draw left to right, over any part to change it", G.x0, 14, withAlpha(kCyan, .95f), 9.5f, 0, true);
+  const float tx = std::max(G.x0, u.tools + 4);  // beside the picture's buttons
+  if (u.draw) text(c, a, "Draw left to right, over any part to change it", tx, 14, withAlpha(kCyan, .95f), 9.5f, 0, true);
   else {
     const double per = n / G.hz;
     std::string lab = G.hz >= 100 ? fmt("%.0f Hz pulses", G.hz) : fmt("%.1f pulses a second", G.hz);
@@ -709,7 +710,7 @@ void fractalPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) {
       for (auto& [b, t] : N) if (std::fabs(b - G.bps) < 1e-6) lab = std::string(t) + " per step";
     }
     text(c, a, (v.text("kf", "off") != "off" ? "pulses follow the key · " : "") + std::string(G.P.md ? "Pump · " : "") + lab + " · one round " +
-                   (per >= 1 ? fmt("%.2f s", per) : fmt(per >= .01 ? "%.0f ms" : "%.2f ms", per * 1000)), G.x0, 14, white(.6f), 9.5f);
+                   (per >= 1 ? fmt("%.2f s", per) : fmt(per >= .01 ? "%.0f ms" : "%.2f ms", per * 1000)), tx, 14, white(.6f), 9.5f);
   }
   // below: slow, one bar at the real speed; fast, the tone the pattern makes
   const float ly0 = G.y1 + 30, ly1 = z.height() - 16;
@@ -1276,6 +1277,11 @@ void paintHandles(SkCanvas* c, SkSize z, const PicArgs& a, const std::vector<Pic
     const bool on = q.id == hot;
     if (on) H = &q;
     if (q.look == PicHandle::Line) { vline(c, q.x, q.y, q.y1, stroke(withAlpha(q.c, on ? .7f : .2f), 1)); continue; }
+    if (q.look == PicHandle::Thumb) {
+      const float w = on ? 2.5f : 1.5f;
+      c->drawRect(SkRect::MakeLTRB(q.x - w, q.y - 8, q.x + w, q.y + 8), fill(on ? SK_ColorWHITE : white(.88f)));
+      continue;
+    }
     if (q.look == PicHandle::Box) { if (on) c->drawRect(q.box, fill(withAlpha(q.c, drag ? .3f : .18f))); continue; }
     if (on) {
       c->drawCircle(q.x, q.y, 11.5f, fill(withAlpha(q.c, drag ? .3f : .2f)));
@@ -1289,7 +1295,7 @@ void paintHandles(SkCanvas* c, SkSize z, const PicArgs& a, const std::vector<Pic
       c->drawCircle(q.x, q.y, 1.2f, fill(q.c));
     }
   }
-  if (!H || H->tag.empty() || !a.text) return;
+  if (!H || H->tag.empty() || H->look == PicHandle::Thumb || !a.text) return;  // a slider's number stands in its bar
   auto p = a.text->paragraph(H->tag, 9, SK_ColorWHITE, 1000, true);
   const float w = p->getMaxIntrinsicWidth() + 10, y = H->look == PicHandle::Line ? H->y + 4 : H->y - 24 < 2 ? H->y + 10 : H->y - 24;
   const float x = std::clamp(H->x + 11, 2.f, std::max(2.f, z.width() - w - 2));

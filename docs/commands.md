@@ -60,7 +60,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Rename the song… |  | `project.rename` |
 | Close the song tab | Cmd/Ctrl+W | `project.close` |
 | Next song tab |  | `project.nextTab` |
-| Bring back an unsaved song… |  | `project.openAutosave` |
+| Unsaved songs… |  | `project.openAutosave` |
 
 ## View
 
@@ -102,7 +102,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Chord Match on the Push pads (Shift + Note) |  | `ctl.chordMatchPush` |
 | Sample browser: listen, find similar, fits this song… |  | `smp.panel` |
 | Where it clipped… |  | `mix.whereClipped` |
-| Move the buttons |  | `view.moveButtons` |
+| Customise transport bar |  | `view.moveButtons` |
 | Chord Match (chords on top, matching notes below, on the Push pads) |  | `view.chordMemory` |
 | Chord Match presets |  | `browser.chords` |
 | Hint the next chords |  | `chordMatch.hints` |
@@ -122,6 +122,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Show the automation of the last knob touched | Shift+A | `auto.lastKnob` |
 | Show automation lanes |  | `view.automation` |
 | Show / hide devices | Shift+Tab / F12 / Cmd/Ctrl+Alt+4 / D / Shift+D / Shift+Tab (arrangement) | `view.devices` |
+| Fold / unfold device |  | `view.foldDevice` |
+| Fold / unfold all devices |  | `view.foldDevices` |
 | Effects browser (selected track) |  | `view.effectsBrowser` |
 | Instrument browser |  | `view.instrumentBrowser` |
 | Open the selected clip in the piano roll |  | `view.pianoRoll` |
@@ -251,14 +253,25 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Assistant |  | `help.assistant` |
 | Command palette (every command, and the Assistant) |  | `help.palette` |
 | Key sheet (every shortcut at a glance) | Shift+/ | `help.keySheet` |
-| Guided tour |  | `help.tour` |
-| Lessons… |  | `help.lessons` |
-| Lesson: A rolling bass |  | `lm.rollingBass` |
-| Lesson: Sidechain kick and bass |  | `lm.sidechain` |
-| Lesson: A build with a filter sweep |  | `lm.filterBuild` |
-| Lesson: Mixing a drop |  | `lm.mixDrop` |
+| Tutorials… |  | `help.lessons` |
+| Look around |  | `help.tour` |
+| Help menu |  | `help.menu` |
+| Tutorial: Look around |  | `lm.lookAround` |
+| Tutorial: Your first beat |  | `lm.firstBeat` |
+| Tutorial: Record your voice or a guitar |  | `lm.recordVoice` |
+| Tutorial: Save and export a song |  | `lm.saveExport` |
+| Tutorial: Chords that fit |  | `lm.chords` |
+| Tutorial: A melody over chords |  | `lm.melody` |
+| Tutorial: Synth basics |  | `lm.synthBasics` |
+| Tutorial: Effects: delay, reverb, EQ |  | `lm.effects` |
+| Tutorial: From loop to song |  | `lm.loopToSong` |
+| Tutorial: Levels, pan, sends and groups |  | `lm.levels` |
+| Tutorial: A rolling bass |  | `lm.rollingBass` |
+| Tutorial: Sidechain kick and bass |  | `lm.sidechain` |
+| Tutorial: A build with a filter sweep |  | `lm.filterBuild` |
+| Tutorial: Mixing a drop |  | `lm.mixDrop` |
 | Tips… |  | `help.tips` |
-| Tutorial mode | F1 | `help.tutorial` |
+| Point at things | F1 | `help.tutorial` |
 
 ## Edit
 
@@ -342,7 +355,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Another range after this one |  | `range.addNext` |
 | Stretch the range to half its length |  | `range.stretchHalf` |
 | Stretch the range to twice its length |  | `range.stretchTwice` |
-| Marquee transform: handles on / off |  | `range.transform` |
+| Transform the marquee or the selected clips: handles on / off |  | `range.transform` |
 | Marquee: copy it and change it again | Alt+D (arrangement) | `range.again` |
 | Marquee backwards |  | `range.backwards` |
 | Marquee upside down |  | `range.upsideDown` |
@@ -532,7 +545,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a Starlings track (a flock of tones) |  | `inst.starl.add` |
 | Add a Butterfly track (a synth that runs on chaos) |  | `inst.bfly.add` |
 | Add a Rosetta track (two sounds in one note that melt into each other) |  | `inst.meldo.add` |
-| Add an Electrum track (melts any two instruments into one) |  | `inst.etrum.add` |
 | Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood) |  | `inst.carou.add` |
 | Add a Throat track (a voice built from a real throat) |  | `inst.thrt.add` |
 | Add a Canvas track (paint the sound) |  | `inst.canvs.add` |
@@ -881,4 +893,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-797 commands.
+806 commands.

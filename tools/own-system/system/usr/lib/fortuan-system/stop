@@ -1,0 +1,7 @@
+#!/bin/bash
+# The computer switches off: Fortuan gets the word first and 15 s to put the song away.
+R=/run/user/1000; touch $R/fortuan.stopping
+p=$(cat $R/fortuan.pid 2>/dev/null) || exit 0
+kill -TERM "$p" 2>/dev/null
+for _ in $(seq 150); do kill -0 "$p" 2>/dev/null || break; sleep 0.1; done
+rm -f $R/fortuan.stopping

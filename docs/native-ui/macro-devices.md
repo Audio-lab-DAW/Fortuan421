@@ -33,7 +33,9 @@ and when the app comes to the front, never with a wake of the view tree: a wake 
 (`Model::program`, `process`), says which one it is, and takes over when it was quit.
 
 **A pad that types keys** (most cheap macro pads are keyboards to the computer) is found by pressing each key once with the pointer over the picture.
-Its keys then are ordinary shortcuts of the commands.
+Its keys then are ordinary shortcuts of the commands. A tool given to one here is the command's shortcut too (a tap switches), because
+many pads send the release at once. A letter that has a mouse tool while it is held (arrangement.md, "More mouse tools") shows that tool; giving its
+key something else takes the tool off it.
 
 ## A new device
 

@@ -355,10 +355,10 @@ class WinWindow : public fn::Host {
     cursor = own ? own : LoadCursorW(nullptr, id);
     SetCursor(cursor);
   }
-  HCURSOR pictures[3] = {};
+  HCURSOR pictures[fn::kOwnCursors] = {};
   HCURSOR picture(fn::Cursor c) {  // our own shapes, drawn once at the window's scale
-    const int i = (int)c - (int)fn::Cursor::Pen;
-    if (i < 0 || i > 2) return nullptr;
+    const int i = fn::ownCursor(c);
+    if (i < 0 || i >= fn::kOwnCursors) return nullptr;
     if (pictures[i]) return pictures[i];
     std::vector<uint32_t> px;
     int side = 0;
@@ -552,7 +552,21 @@ class WinWindow : public fn::Host {
     fn::writePlace(settingsDir(), fn::placeText(place, d));
   }
   void minimize() override { ShowWindow(hwnd, SW_MINIMIZE); }
+  bool moveToTrash(const std::string& path) override {
+    std::wstring w = toWide(path);
+    for (wchar_t& c : w) if (c == L'/') c = L'\\';
+    w.push_back(0);  // the list ends in two zeros
+    SHFILEOPSTRUCTW op = {};
+    op.wFunc = FO_DELETE;
+    op.pFrom = w.c_str();
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
+    return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted;
+  }
   void quit() override { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+  void toFront() override {
+    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+    SetForegroundWindow(hwnd);
+  }
   std::string ownSettings;  // the self-tests' own settings folder: they must never touch the user's settings or crash marks
   bool installed = false;  // the app as the user opened it (not a self-test): updates may replace its folder
   std::string updatesBy() override {
@@ -724,6 +738,7 @@ class WinWindow : public fn::Host {
         << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
         << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
         << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+    core->askToSave = false;
     quit();
   }
 
@@ -837,6 +852,10 @@ static HMENU buildMenuBar(const std::vector<fn::Menu>& menus) {
   return bar;
 }
 
+static int heldOf(WPARAM wp) {  // PointerEvent::held
+  return (wp & MK_LBUTTON ? 1 : 0) | (wp & MK_RBUTTON ? 2 : 0) | (wp & MK_MBUTTON ? 4 : 0) | (wp & MK_XBUTTON1 ? 8 : 0) | (wp & MK_XBUTTON2 ? 16 : 0);
+}
+
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   WinWindow* w = gMain;
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
@@ -933,7 +952,11 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (lp && w->core && !lstrcmpiW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet")) w->core->systemLookChanged();
       else if (wp == SPI_SETCLIENTAREAANIMATION && w->core) w->core->systemLookChanged();
       break;
+    case WM_KILLFOCUS:  // no key-up comes from here on
+      if (w->core) w->core->keysLost();
+      break;
     case WM_ACTIVATEAPP:
+      if (!wp) w->core->keysLost();
       w->core->appShown(wp != 0);
       if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       return 0;
@@ -971,7 +994,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (GetKeyState(VK_MENU) < 0) w->altUsed = true;
       int b = (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) ? 0 : (msg == WM_RBUTTONDOWN || msg == WM_RBUTTONDBLCLK) ? 1 : 2;
       bool dbl = msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDBLCLK || msg == WM_MBUTTONDBLCLK;
-      w->core->pointer(w->ptr(fn::PointerEvent::Down, lp, b, dbl ? 2 : 1));
+      fn::PointerEvent e = w->ptr(fn::PointerEvent::Down, lp, b, dbl ? 2 : 1);
+      e.held = heldOf(wp);
+      w->core->pointer(e);
       return 0;
     }
     case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: {
@@ -981,11 +1006,14 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     // the side buttons: Windows wants TRUE for them, and nothing is passed on (it would send Back or Forward)
-    case WM_XBUTTONDOWN: case WM_XBUTTONDBLCLK:
+    case WM_XBUTTONDOWN: case WM_XBUTTONDBLCLK: {
       SetCapture(h);
       if (GetKeyState(VK_MENU) < 0) w->altUsed = true;
-      w->core->pointer(w->ptr(fn::PointerEvent::Down, lp, HIWORD(wp) == XBUTTON2 ? 4 : 3, msg == WM_XBUTTONDBLCLK ? 2 : 1));
+      fn::PointerEvent e = w->ptr(fn::PointerEvent::Down, lp, HIWORD(wp) == XBUTTON2 ? 4 : 3, msg == WM_XBUTTONDBLCLK ? 2 : 1);
+      e.held = heldOf(LOWORD(wp));
+      w->core->pointer(e);
       return TRUE;
+    }
     case WM_XBUTTONUP:
       ReleaseCapture();
       w->core->pointer(w->ptr(fn::PointerEvent::Up, lp, HIWORD(wp) == XBUTTON2 ? 4 : 3));

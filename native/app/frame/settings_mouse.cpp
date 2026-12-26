@@ -1,5 +1,5 @@
-// Fortuan Native: Settings > Shortcuts > Mouse tools (frame/settings_mouse.h). Nothing here moves by itself; while the page is open
-// it looks every two seconds whether another mouse was plugged in.
+// Fortuan Native: Settings > Shortcuts > Mouse tools (frame/settings_mouse.h). Nothing here moves by itself but the name of a
+// pressed button, which fades once; while the page is open it looks every two seconds whether another mouse was plugged in.
 #include "frame/settings_mouse.h"
 
 #include <algorithm>
@@ -14,6 +14,7 @@
 #include "frame/settings_look.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkSurface.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -34,23 +35,10 @@ namespace {
 constexpr const char* kPref = "arrange.mouseTools";
 constexpr const char* kUsual = "generic-5";
 constexpr const char* kDots = "⋯";
-
-// the command whose key picks a tool up
-const char* toolCommand(Tool t) {
-  switch (t) {
-    case Tool::Pointer: return "tool.pointer";
-    case Tool::Pencil: return "tool.pencil";
-    case Tool::Scissors: return "tool.scissors";
-    case Tool::Glue: return "tool.glue";
-    case Tool::Eraser: return "tool.eraser";
-    case Tool::Mute: return "tool.mute";
-    case Tool::Fade: return "tool.fade";
-    case Tool::Marquee: return "tool.range";
-    case Tool::Lasso: return "tool.lasso";
-    case Tool::Listen: return "tool.listen";
-    default: return "";
-  }
-}
+constexpr double kAgain = 4;     // seconds: a second press of the same button within them opens its tools (Ilja, 26 Dec 2026)
+constexpr double kStays = 1.4;   // how long a button stays lit after it is let go
+constexpr double kFade = 0.2;    // then it goes
+constexpr size_t kPresses = 5;   // the line "Last presses"
 
 SkPaint ring(SkColor col, float w) {
   SkPaint p;
@@ -161,7 +149,8 @@ View* openKeyboardList(Window& w, Prefs& p, SkPoint at, View* from) {
 namespace {
 class MousePage;
 
-// the mouse, its buttons each with a line to what they do
+// the mouse, its buttons each with a line to what they do, and a square to rest the pointer on. A button that is pressed over it is
+// lit with its row, its line and a pill with its name, as long as it is held and a moment longer
 class MouseView : public View {
  public:
   explicit MouseView(MousePage& p) : fPage(p) { setMeasured(); }
@@ -170,6 +159,13 @@ class MouseView : public View {
   void hot(int b) { if (b != fHot) { fHot = b; invalidate(); } }
   int hotNow() const { return fHot; }
   SkRect boxOf(int button) const { for (auto& k : fCalls) if (k.button == button) return k.r; return SkRect::MakeEmpty(); }
+  SkRect square() { place(); return fPad; }
+  void show(int button, const std::string& name, bool held);  // this one is pressed; -1 = it is on no picture
+  void rename(const std::string& name) { if (fShown && name != fName) { invalidate(shownArea()); fName = name; invalidate(shownArea()); } }  // it got another tool
+  void unshow() { if (fShown) { invalidate(shownArea()); fShown = false; } }
+  void release();  // it was let go
+  int shownNow() const { return fShown ? fShows : -1; }
+  const std::string& pillNow() const { static const std::string none; return fShown ? fName : none; }
 
   std::string describe() const override { return fPic ? "Mouse: " + mice::nameOf(fPic->model()) : "Mouse"; }
   bool sideButtons() const override { return true; }
@@ -181,6 +177,8 @@ class MouseView : public View {
   void hoverChanged() override;
   void keysChanged(SkPoint, uint32_t mods) override;
   bool key(const KeyEvent& e) override;
+  void wake(double now) override { if (fShown && !fHeld) { if (now >= fGoes) animate(); else wakeAt(fGoes); } }
+  bool tick(double now) override;
 
  private:
   struct Call {
@@ -194,6 +192,9 @@ class MouseView : public View {
   void place();
   int at(SkPoint p) const;
   SkRect box() const;
+  SkRect pill() const;
+  SkRect shownArea() const;
+  void rest(bool on) { if (on != fResting) { fResting = on; invalidate(fPad.makeOutset(2, 2)); } }
 
   MousePage& fPage;
   std::unique_ptr<mice::Picture> fPic;
@@ -202,8 +203,27 @@ class MouseView : public View {
   int fHot = -1, fDown = -1;  // the button under the pointer; the one the left button went down on
   SkPoint fFrom{0, 0};
   bool fDrag = false;
+  bool fLeft = false;         // the left button is down over the picture or the square: a press to show, unless it pulls a tool away
+  SkRect fPad = SkRect::MakeEmpty();  // the square
+  bool fResting = false;      // the pointer rests on it
+  bool fShown = false, fHeld = false;  // a pressed button is shown; it is still down
+  int fShows = -1;
+  std::string fName;          // on its pill
+  double fGoes = 0;           // when it begins to go
+  float fSeen = 1;            // 1 .. 0 while it goes
   sk_sp<SkImage> fArt;  // the picture at this size; its lights and shadows are drawn once
   std::string fArtKey;
+};
+
+// one line under the mouse: the last presses, the newest first. Always as high, so a press lays nothing out again
+class PressLine : public View {
+ public:
+  explicit PressLine(MousePage& p) : fPage(p) { height(20); }
+  std::string describe() const override;
+  void paint(SkCanvas* c, const Ctx& x) override;
+
+ private:
+  MousePage& fPage;
 };
 
 // the tools to drag from: each one a small plate
@@ -285,25 +305,49 @@ class MousePage : public View {
   }
 
   // ---- what they tell
-  void clicked(int b, SkRect at) {  // a button of the picture
-    if (fAsk >= 0) { teach(b, std::exchange(fAsk, -1), at); return; }
+  void clicked(int b, SkRect at) {  // the row of a button
+    if (fAsk >= 0) { teach(b, std::exchange(fAsk, -1), at, true); return; }
     if (code(b) < 0) { learn(b); return; }
     openMenu(*window(), itemsFor({fMods, code(b)}, b, false), {at.left(), at.bottom() + 2}, this);
   }
-  void pressed(int c, SkPoint at) {  // a button of the real mouse, over the picture
+  // a button of the real mouse, over the picture or the square: the first press shows which one it is, a second one soon after
+  // opens its tools
+  void pressed(int c, SkPoint at) {
     if (fFind) {
-      if (pressedOnce(c)) return;
-      fHeard.push_back(c);
-      found(false);
+      if (!pressedOnce(c)) {
+        fHeard.push_back(c);
+        found(false);
+      }
+      show(c);
+      count(c);
       return;
     }
-    const SkRect here = SkRect::MakeXYWH(at.x(), at.y(), 1, 1);
-    if (fLearn >= 0) { teach(fLearn, c, here); return; }
-    int b = buttonOf(c);
-    const bool fresh = b < 0;
-    if (fresh) b = takeIn(c);
-    fMouse->hot(b);
-    openMenu(*window(), itemsFor({fMods, c}, b, fresh), {at.x() + 6, at.y() + 6}, this);
+    if (fLearn >= 0) { teach(fLearn, c, SkRect::MakeXYWH(at.x(), at.y(), 1, 1)); return; }
+    if (buttonOf(c) < 0 && takeIn(c) >= 0) fNew = c;
+    show(c);
+    if (count(c)) toolsOf(c, at);
+  }
+  void toolsOf(int c, SkPoint at) { openMenu(*window(), itemsFor({fMods, c}, buttonOf(c), c == fNew), {at.x() + 6, at.y() + 6}, this); }
+  void show(int c, bool held = true) {
+    fShows = {fMods, c};
+    fMouse->show(buttonOf(c), pillText(), held);
+  }
+  bool count(int c) {  // into the line of the last presses; true = the same button again
+    const MouseTrigger on{fMods, c};
+    const double t = window()->now();
+    const bool again = on == fLast && t - fLastAt <= kAgain;
+    fLast = on;
+    fLastAt = t;
+    fPresses.insert(fPresses.begin(), {on, toolName(on)});
+    if (fPresses.size() > kPresses) fPresses.resize(kPresses);
+    if (fPressLine) fPressLine->invalidate();
+    return again;
+  }
+  void letGo() { if (fMouse && fMouse->shownNow() >= 0) fLastAt = window()->now(); }  // the four seconds begin when it comes up
+  std::vector<std::string> presses() const {
+    std::vector<std::string> v;
+    for (auto& [on, tool] : fPresses) v.push_back(pressName(on) + (tool.empty() ? "" : " → " + tool));
+    return v;
   }
   void learn(int b) {
     if (b == fLearn) return;
@@ -316,7 +360,7 @@ class MousePage : public View {
     fMouse->invalidate();
   }
   // picture button b sends code c from now on; the two change places where another one had it
-  void teach(int b, int c, SkRect at) {
+  void teach(int b, int c, SkRect at, bool told = false) {  // told: clicked after the press, not pressed now
     const Tool give = fGive;
     learn(-1);
     if (c < 2 && b > 1) {
@@ -327,9 +371,10 @@ class MousePage : public View {
     if (other >= 0 && other != b) fMap[other] = was;
     fMap[b] = c;
     keepMap();
-    fMouse->hot(b);
     if (give != Tool::Menu) assign({fMods, c}, give);
-    else openMenu(*window(), itemsFor({fMods, c}, b, false), {at.left(), at.bottom() + 2}, this);
+    show(c, !told);
+    if (!told) count(c);
+    if (give == Tool::Menu) openMenu(*window(), itemsFor({fMods, c}, b, false), {at.left(), at.bottom() + 2}, this);
   }
 
   // ---- dragging a tool: from the row of tools, or from a button (it moves, and dropped beside everything it is gone)
@@ -342,7 +387,7 @@ class MousePage : public View {
     }
     fDragAt = toLocal(win);
     const Drop d = dropAt(win);
-    say(d.b >= 0 ? "Drop it on " + nameOf(d.b) : d.bit ? "Drop it here: " + triggerKeys(d.bit) + " and a click has this tool" : d.key != Key::Unknown ? "Drop it here: " + Registry::shortcutText(d.key, fMods) + " picks this tool up" :
+    say(d.b >= 0 ? "Drop it on " + nameOf(d.b) : d.bit ? "Drop it here: " + triggerKeys(d.bit) + " and a click has this tool" : d.key != Key::Unknown ? (canHold(d.key) ? holdSays(d.key, t) : Registry::shortcutText(d.key, 0) + " keeps its own job. Drop it on a letter, a number, a sign or an F key") :
         fDragOwn ? "Let go here to take the tool away" : "Drop it on a button of the mouse, or on a key");
     invalidate();
   }
@@ -359,7 +404,7 @@ class MousePage : public View {
       fGive = t;
       return;
     }
-    if (d.key != Key::Unknown) { giveKey(t, d.key, fMods); return; }
+    if (d.key != Key::Unknown) { drop(t, d.key); return; }
     if (d.b < 0 && !d.bit) {
       say("");
       if (fDragOwn) remove(fDragFrom);
@@ -371,6 +416,15 @@ class MousePage : public View {
     const bool had = goodTrigger(on) && toolAt(on.mods, on.button, there);
     if (fDragOwn) { if (had) assign(fDragFrom, there); else remove(fDragFrom); }  // two tools change places
     assign(on, t);
+  }
+
+  // on a key: it is a hold key, whatever else was held while the tool was dropped. One that comes from another place moves
+  void drop(Tool t, Key key) {
+    if (!canHold(key)) { say(Registry::shortcutText(key, 0) + " keeps its own job: a tool can sit on a letter, a number, a sign or an F key"); return; }
+    if (fDragOwn && holdOf(key) == fDragFrom) { say(""); return; }
+    if (fDragOwn) remove(fDragFrom);
+    assign(holdOf(key), t);
+    say(holdSays(key, t));
   }
 
   void paintOver(SkCanvas* c, const Ctx& x) override {
@@ -387,6 +441,23 @@ class MousePage : public View {
   void build();
 
  private:
+  std::string pressName(const MouseTrigger& on) const {
+    const int b = buttonOf(on.button);
+    return (on.mods ? triggerKeys(on.mods) + " + " : std::string()) + (b >= 0 ? nameOf(b) : triggerName({0, on.button}));
+  }
+  std::string toolName(const MouseTrigger& on) const {  // "" = none; while the finder asks nobody thinks of tools
+    Tool t;
+    return !fFind && toolAt(on.mods, on.button, t) ? toolInfo(t).name : "";
+  }
+  std::string pillText() const {
+    const std::string tool = toolName(fShows);
+    return pressName(fShows) + (tool.empty() ? "" : ": " + tool);
+  }
+  void forgetPresses() {
+    fPresses.clear();
+    fLast = {0, -1};
+    fNew = -1;
+  }
   Tool rightNow() const {
     const std::string r = fP.text("arrange.toolRight");
     for (auto& i : arrangeTools()) if (r == i.id) return i.tool;
@@ -423,6 +494,9 @@ class MousePage : public View {
       return;
     }
     std::vector<MouseTool> all = fTools;
+    // a key is one thing: held on the keyboard, or sent by a button of the mouse. The newest one has it
+    if (isHoldKey(on.button)) std::erase_if(all, [&](auto& m) { return m.on == MouseTrigger{0, kKeyButton + (int)keyOfHold(on.button)}; });
+    if (isKeyButton(on.button) && !on.mods) std::erase_if(all, [&](auto& m) { return m.on == holdOf(Key(on.button - kKeyButton)); });
     const auto k = std::find_if(all.begin(), all.end(), [&](auto& m) { return m.on == on; });
     if (k != all.end()) k->tool = t;
     else all.push_back({on, t, ""});
@@ -433,11 +507,7 @@ class MousePage : public View {
     std::erase_if(all, [&](auto& m) { return m.on == on; });
     write(all);
   }
-  void giveKey(Tool t, Key key, uint32_t mods) {  // Unknown = the tool's key is taken away
-    Registry* r = mouseKeysOf();
-    if (r && r->ownKey) say(r->ownKey(toolCommand(t), key, mods));
-    redraw();
-  }
+  static std::string holdSays(Key k, Tool t) { return triggerName(holdOf(k)) + ": " + toolInfo(t).name + " while it is held"; }
 
   // ---- the mouse itself
   void keepMap() { set(fNow.map, writeButtonMap(fMap)); }
@@ -482,7 +552,7 @@ class MousePage : public View {
       fFind = false;
       fHeard.clear();
       adopt(m, sends);
-      fSaid = "That's your mouse. Press a button over the picture to choose its tool";
+      fSaid = "That's your mouse. Press a button twice over the picture to choose its tool";
       again();
       return;
     }
@@ -496,7 +566,10 @@ class MousePage : public View {
   }
 
   void redraw() {
-    if (fMouse) fMouse->invalidate();
+    if (fMouse) {
+      fMouse->rename(pillText());
+      fMouse->invalidate();
+    }
     if (fKeys) fKeys->invalidate();
   }
   void say(const std::string& s) {
@@ -506,8 +579,8 @@ class MousePage : public View {
   void tell() {
     if (!fLine) return;
     std::string s = fSay.empty() ? fSaid : fSay;
-    if (s.empty() && fMods) s = "With " + triggerKeys(fMods) + " held the mouse has these tools. Press a button to choose one";
-    if (s.empty()) s = "Point at the picture and press any button of your mouse: its tools open. Or drag a tool onto it from below";
+    if (s.empty() && fMods) s = "With " + triggerKeys(fMods) + " held the mouse has these tools. Press a button to see it, once more to choose its tool";
+    if (s.empty()) s = "Press a button over the mouse or the square to see which it is, once more for its tools. Or drag a tool onto it";
     fLine->setText(s);
     fLine->setRole(fLearn >= 0 || fAsk >= 0 || fFind ? Label::Accent : Label::Lab);
   }
@@ -602,15 +675,32 @@ class MousePage : public View {
     openPickList(*window(), "Your mouse", "Search " + std::to_string(mice::models().size() + mice::knownMice().size()) + " mice", std::move(v), at, this, std::move(groups));
   }
 
-  Item toolItem(Tool t, bool on, std::function<void()> run) {
+  Item toolItem(Tool t, bool on, std::function<void()> run, bool right = false) {
     Item m;
     m.label = toolInfo(t).name;
     m.tip = toolInfo(t).what;
     m.icon = toolIcon(t);
     m.check = true;
     m.checked = on;
+    if (ArrangeScreen* A = mouseToolsOf()) A->placeChips(m, t, right ? 1 : 0);
     m.run = std::move(run);
     return m;
+  }
+
+  // what every added tool has at the end of its menu
+  void ownItems(std::vector<Item>& v, const MouseTrigger& on) {
+    const auto it = std::find_if(fTools.begin(), fTools.end(), [&](auto& m) { return m.on == on; });
+    if (it == fTools.end()) return;
+    Item n;
+    n.label = "In the note editor";
+    n.value = noteToolName(*it);
+    n.kids = noteToolItems(*it, [this, on](const std::string& id) {
+      std::vector<MouseTool> all = fTools;
+      for (MouseTool& m : all) if (m.on == on) m.note = id;
+      write(all);
+    });
+    v.push_back(std::move(n));
+    v.push_back({"Take the tool away", [this, on] { remove(on); }});
   }
 
   std::vector<Item> itemsFor(const MouseTrigger& on, int b, bool fresh) {
@@ -623,24 +713,12 @@ class MousePage : public View {
     v.push_back(std::move(h));
     Tool now = Tool::Menu;
     const bool has = toolAt(on.mods, on.button, now), right = on == MouseTrigger{0, 1};
-    if (right) v.push_back(toolItem(Tool::Menu, now == Tool::Menu, [this, on] { assign(on, Tool::Menu); }));
+    if (right) v.push_back(toolItem(Tool::Menu, now == Tool::Menu, [this, on] { assign(on, Tool::Menu); }, right));
     for (Tool t : moreToolChoices())
-      if (!right || (t != Tool::Pointer && t != Tool::Listen)) v.push_back(toolItem(t, has && now == t, [this, on, t] { assign(on, t); }));
+      if (!right || (t != Tool::Pointer && t != Tool::Listen)) v.push_back(toolItem(t, has && now == t, [this, on, t] { assign(on, t); }, right));
     if (!goodTrigger(on)) return v;
     if (has || b > 1) v.push_back({"-", {}});
-    if (has) {
-      const auto it = std::find_if(fTools.begin(), fTools.end(), [&](auto& m) { return m.on == on; });
-      Item n;
-      n.label = "In the note editor";
-      n.value = noteToolName(*it);
-      n.kids = noteToolItems(*it, [this, on](const std::string& id) {
-        std::vector<MouseTool> all = fTools;
-        for (MouseTool& m : all) if (m.on == on) m.note = id;
-        write(all);
-      });
-      v.push_back(std::move(n));
-      v.push_back({"Take the tool away", [this, on] { remove(on); }});
-    }
+    if (has) ownItems(v, on);
     if (b > 1)
       v.push_back({fresh ? "It is another one in the picture…" : "This is another button of my mouse…", [this, c = on.button] {
         fAsk = c;
@@ -670,6 +748,13 @@ class MousePage : public View {
         k.tip = triggerName(q.on) + ", sent by your mouse: " + toolInfo(q.tool).name;
         return k;
       }
+    for (const MouseTool& q : fTools)
+      if (!m && q.on == holdOf(key)) {
+        k.icon = [t = q.tool](SkCanvas* c, const SkRect& r, SkColor col) { drawToolIcon(c, t, r, col); };
+        k.color = tint();
+        k.tip = holdSays(key, q.tool);
+        return k;
+      }
     const CommandDef* c = commandOn(key, m);
     if (Tool t; toolOfCommand(c, t)) {
       k.icon = [t](SkCanvas* cv, const SkRect& r, SkColor col) { drawToolIcon(cv, t, r, col); };
@@ -695,23 +780,27 @@ class MousePage : public View {
   }
   SkColor tint() const { return window() ? window()->theme().accent : SK_ColorGRAY; }
 
-  std::vector<Item> keyItems(Key key, uint32_t m) {
+  std::vector<Item> keyItems(Key key, uint32_t) {  // the tool of a key that is held; the modifiers belong to the mouse
     std::vector<Item> v;
-    const CommandDef* c = commandOn(key, m);
-    Tool now = Tool::Menu;
-    const bool has = toolOfCommand(c, now);
+    const CommandDef* c = commandOn(key, 0);
+    const MouseTrigger on = holdOf(key);
     Item h;
-    h.label = Registry::shortcutText(key, m);
     h.head = true;
-    h.sub = has ? "Picks this tool up; held, only that long" : c ? "Now: " + c->title : "Free";
+    if (!canHold(key)) {
+      h.label = Registry::shortcutText(key, 0);
+      h.sub = "This key keeps its own job. A tool can sit on a letter, a number, a sign or an F key";
+      v.push_back(std::move(h));
+      return v;
+    }
+    Tool now = Tool::Menu;
+    const bool has = toolAt(0, on.button, now);
+    h.label = triggerName(on);
+    h.sub = c ? triggerWas(on, c->title) : "";
     v.push_back(std::move(h));
-    Registry* r = mouseKeysOf();
-    if (!r || key == Key::Escape) return v;
-    for (Tool t : moreToolChoices())
-      if (r->find(toolCommand(t))) v.push_back(toolItem(t, has && t == now, [this, t, key, m] { giveKey(t, key, m); }));
+    for (Tool t : moreToolChoices()) v.push_back(toolItem(t, has && t == now, [this, t, on] { assign(on, t); say(holdSays(keyOfHold(on.button), t)); }));
     if (has) {
       v.push_back({"-", {}});
-      v.push_back({"Take the tool away", [this, now] { giveKey(now, Key::Unknown, 0); }});
+      ownItems(v, on);
     }
     return v;
   }
@@ -750,6 +839,11 @@ class MousePage : public View {
   MouseView* fMouse = nullptr;
   KeyboardPic* fKeys = nullptr;
   Label* fLine = nullptr;
+  std::vector<std::pair<MouseTrigger, std::string>> fPresses;  // the last ones, the newest first, each with the tool it had then
+  MouseTrigger fLast{0, -1}, fShows{0, 0};  // the last press; the one that is shown
+  double fLastAt = 0;
+  int fNew = -1;                // what a button sends that was unknown until its first press
+  PressLine* fPressLine = nullptr;
   bool fMine = false, fAgain = false;
   int fObs = 0;
 };
@@ -761,6 +855,7 @@ void MousePage::build() {
   fMouse = nullptr;
   fKeys = nullptr;
   fLine = nullptr;
+  fPressLine = nullptr;
   clearChildren();
   fLearn = fAsk = -1;
   fTools = readMouseTools(fP.text(kPref));
@@ -768,6 +863,7 @@ void MousePage::build() {
   const std::string was = fNow.number;
   fNow = mouseNow(window()->host(), fP);
   if (was != fNow.number) { fHeard.clear(); fSaid.clear(); fSay.clear(); fFind = false; }
+  if (was != fNow.number || fModel != fNow.model) forgetPresses();
   if (fNow.unknown) fFind = true;
   fModel = fNow.model;
   fMap = readButtonMap(fP.text(fNow.map));
@@ -783,6 +879,7 @@ void MousePage::build() {
   b->onClick = [this, b] { openMice({b->winRect().right() - 340, b->winRect().bottom() + 2}); };
   fMouse = c->add<MouseView>(*this);
   fMouse->setModel(*fModel);
+  fPressLine = c->add<PressLine>(*this);
   fLine = c->add<Label>("", 2, Label::Lab);
   fLine->lines(3);
   if (fFind) {
@@ -800,7 +897,7 @@ void MousePage::build() {
   const KeyboardInfo k = keyboardInUse(window()->host(), fP);
   const std::string board = keyboardName(k), lay = k.name.empty() ? "" : k.name;
   h->add<Label>(board.empty() ? lay : lay.empty() ? board : board + ", " + lay, 2, Label::Lab)->shrink(1);
-  h->add<Label>("Press a key over the picture to put a tool on it. " + triggerKeys(kPrimary) + ", " + triggerKeys(kAlt) + " and " + triggerKeys(kShift) + " give the mouse more tools", 1, Label::Mut)->lines(2).grow(1);
+  h->add<Label>("Press a key over the picture to put a tool on it: you have it while you hold the key. " + triggerKeys(kPrimary) + ", " + triggerKeys(kAlt) + " and " + triggerKeys(kShift) + " give the mouse more tools", 1, Label::Mut)->lines(2).grow(1);
   b = h->add<Button>(kDots);
   b->quiet = true;
   b->tip = "Other letters on your keys? Every keyboard is in here";
@@ -816,7 +913,8 @@ void MousePage::build() {
 
   c = add<Card>();
   c->padding(10, 12).gap(4);
-  for (const char* s : {"A tool on a held key or on another button works on the clips and on the empty ground of the tracks, and in the note editor on the notes. The ruler, automation lines and a selected time range keep what these keys always do there.",
+  for (const std::string& s : std::vector<std::string>{"A tool on a key you hold, or on another button of the mouse, works on the clips and on the empty ground of the tracks, and in the note editor on the notes. The Marquee, the Lasso and the Listen tool work on automation lines too.",
+                        "With " + triggerKeys(kPrimary) + ", " + triggerKeys(kAlt) + " or " + triggerKeys(kShift) + " and a click, automation lines and a selected time range keep what these keys always do there.",
                         "The bar over the tracks shows up to four tools. With more, the fourth button is the added tool you used last."})
     c->add<Label>(s, 1, Label::Mut)->lines(3);
   if (fFind) found(false);
@@ -828,33 +926,40 @@ void MousePage::build() {
 // ============================================================================================ the mouse
 
 constexpr float kCallW = 176, kPicH = 262;
+constexpr float kPadH = 56, kPadMax = 104, kPadGap = 14;  // the square under the rows: at least and at most as high, and the space over it
 
 void MouseView::setModel(const mice::Model& m) {
   fPic = std::make_unique<mice::Picture>(m);
   fArt = nullptr;
   fArtKey.clear();
   fFor = {0, 0};
+  fShown = false;
+  fHot = -1;
   relayout();
+  invalidate();
 }
 
 float MouseView::height() const {
   int n[2] = {0, 0};
   if (fPic) for (int i = 0; i < (int)fPic->model().buttons.size(); ++i) if (*fPic->model().buttons[(size_t)i].name) ++n[onLeft(i, SkRect::MakeWH(300, kPicH - 36))];
-  return std::max(kPicH, 8 + 25.f * (float)std::max(n[0], n[1]));
+  return std::max({kPicH, 8 + 25.f * (float)std::max(n[0], n[1]), 8 + 25.f * (float)std::min(n[0], n[1]) + kPadGap + kPadH});
 }
-// the side its words stand on: where the button is. The left button's are on the left and the right one's on the right, unless
-// the button is clearly on the other side
+// the side its words stand on. Left button, wheel and right button stand together (Ilja, 26 Dec 2026), on the side with the fewer
+// others: opposite the thumb. The others stand where the button is
 bool MouseView::onLeft(int i, const SkRect& b) const {
-  const mice::Model& m = fPic->model();
-  const float in = fPic->spot(b, i).x() - b.centerX(), edge = fPic->fit(b).mapRect(SkRect::MakeWH((float)m.w, (float)m.h)).width() * 0.12f;
-  return i == 0 ? in < edge : i <= 2 ? in < -edge : in < -3;
+  const auto& v = fPic->model().buttons;
+  auto left = [&](int k) { return fPic->spot(b, k).x() - b.centerX() < -3; };
+  if (i > 2) return left(i);
+  int n = 0;  // more on the left than on the right
+  for (int k = 3; k < (int)v.size(); ++k) if (*v[(size_t)k].name) n += left(k) ? 1 : -1;
+  return n < 0;
 }
 SkRect MouseView::box() const {
   const float w = bounds().width(), h = bounds().height(), side = std::min(kCallW, w * 0.29f) + 26;
   return SkRect::MakeLTRB(side, 14, w - side, h - 22);
 }
 
-// every button's words: on the side where the button is, in the order of the buttons from above
+// every button's words: first Left button, Wheel pressed and Right button, then the others from above
 void MouseView::place() {
   const SkSize now{bounds().width(), bounds().height()};
   if (!fPic || fFor == now) return;
@@ -868,30 +973,91 @@ void MouseView::place() {
       const SkPoint s = fPic->spot(b, i);
       fCalls.push_back({i, onLeft(i, b), {}, s});
     }
+  // the square stands under the rows on the right; with many there, on the side that has fewer
+  const auto onRight = std::count_if(fCalls.begin(), fCalls.end(), [](const Call& k) { return !k.left; });
+  const bool padLeft = onRight > 5 && onRight * 2 > (long)fCalls.size();
   for (bool left : {true, false}) {
     std::vector<Call*> side;
     for (Call& k : fCalls) if (k.left == left) side.push_back(&k);
-    std::stable_sort(side.begin(), side.end(), [](Call* a, Call* c) { return a->spot.y() < c->spot.y(); });
-    const float n = (float)side.size(), step = std::min(38.f, (now.height() - 8) / std::max(1.f, n));
+    auto rank = [](const Call* k) { return k->button == 0 ? 0 : k->button == 2 ? 1 : k->button == 1 ? 2 : 3; };
+    std::stable_sort(side.begin(), side.end(), [&](Call* a, Call* c) { return rank(a) != rank(c) ? rank(a) < rank(c) : rank(a) == 3 && a->spot.y() < c->spot.y(); });
+    size_t mains = 0;
+    while (mains < side.size() && rank(side[mains]) < 3) ++mains;
+    const float n = (float)side.size(), foot = now.height() - 4 - (left == padLeft ? kPadGap + kPadH : 0), step = std::min(38.f, (foot - 4) / std::max(1.f, n));
     float y = 4;
     for (size_t i = 0; i < side.size(); ++i) {  // as high as its button where there is room, never over the next one
-      const float room = now.height() - 4 - (n - (float)i) * step;
-      y = std::max(y, std::min(side[i]->spot.y() - h / 2, room));
+      const float room = foot - (n - (float)i) * step;
+      if (i >= mains) y = std::max(y, std::min(side[i]->spot.y() - h / 2, room));  // the main ones begin at the top
       side[i]->r = SkRect::MakeXYWH(left ? 0 : now.width() - w, std::round(y), w, h);
       y += step;
     }
-    // no two lines cross: two that do get shorter by changing places
+    // no two lines of the others cross: two that do get shorter by changing places. The main ones can't: the one that is farthest away is on top
     auto length = [&](const SkPoint& s, const SkRect& r) { return SkPoint::Distance(s, {left ? r.right() + 12 : r.left() - 12, r.centerY()}); };
     for (bool again = true; again;) {
       again = false;
-      for (size_t i = 0; i < side.size(); ++i)
+      for (size_t i = mains; i < side.size(); ++i)
         for (size_t j = i + 1; j < side.size(); ++j)
           if (length(side[i]->spot, side[j]->r) + length(side[j]->spot, side[i]->r) + 0.01f < length(side[i]->spot, side[i]->r) + length(side[j]->spot, side[j]->r)) {
             std::swap(side[i]->r, side[j]->r);
             again = true;
           }
     }
+    if (left == padLeft) {
+      float low = 0;
+      for (const Call* k : side) low = std::max(low, k->r.bottom());
+      const float top = low + kPadGap;
+      fPad = SkRect::MakeXYWH(left ? 0 : now.width() - w, top, w, std::min(kPadMax, now.height() - 4 - top));
+    }
   }
+}
+
+// ---- the button that is pressed
+void MouseView::show(int button, const std::string& name, bool held) {
+  place();
+  unshow();
+  fShown = true;
+  fShows = button;
+  fName = name;
+  fSeen = 1;
+  fHeld = true;
+  invalidate(shownArea());
+  if (!held) release();
+}
+void MouseView::release() {
+  if (!fShown || !fHeld) return;
+  fHeld = false;
+  fGoes = now() + kStays;
+  wakeAt(fGoes);
+}
+bool MouseView::tick(double now) {
+  if (!fShown || fHeld || now < fGoes) return false;  // pressed again
+  fSeen = 1 - (float)std::min(1., (now - fGoes) / kFade);
+  if (fSeen <= 0) { unshow(); return false; }
+  invalidate(shownArea());
+  return true;
+}
+SkRect MouseView::pill() const {  // over the button, between the rows where there is room
+  SkFont f = window()->text().ui();
+  f.setSize(12);
+  f.setEmbolden(true);
+  const SkRect b = box();
+  const float w = std::ceil(utf8::width(f, fName)) + 22, h = 23;
+  SkPoint s{b.centerX(), b.centerY()};
+  for (auto& k : fCalls) if (k.button == fShows) s = k.spot;
+  const bool fits = w <= b.width() + 40;
+  const float lo = fits ? b.left() - 20 : 1, hi = (fits ? b.right() + 20 : bounds().width() - 1) - w;
+  const float y = s.y() - h - 13;
+  return SkRect::MakeXYWH(std::round(std::clamp(s.x() - w / 2, lo, std::max(lo, hi))), std::round(y < 1 ? s.y() + 13 : y), w, h);
+}
+SkRect MouseView::shownArea() const {
+  SkRect r = pill();
+  for (auto& k : fCalls)
+    if (k.button == fShows) {
+      r.join(k.r);
+      r.join(SkRect::MakeXYWH(k.spot.x() - 3, k.spot.y() - 3, 6, 6));
+      r.join(fPic->area(box(), fShows));
+    }
+  return r.makeOutset(3, 3);
 }
 
 int MouseView::at(SkPoint p) const {
@@ -904,9 +1070,12 @@ bool MouseView::pointer(const PointerEvent& e, SkPoint p) {
   place();
   const SkPoint win{winRect().left() + p.x(), winRect().top() + p.y()};
   if (e.kind == PointerEvent::Move) {
-    if (fDown >= 0) {  // a tool is pulled off its button
+    if (fDown >= 0 || fLeft) {  // a tool is pulled off its button
       Tool t;
-      if (!fDrag && SkPoint::Distance(p, fFrom) > 4 && fPage.toolAt(fPage.mods(), fPage.code(fDown), t) && t != Tool::Menu) fDrag = true;
+      if (!fDrag && fDown >= 0 && SkPoint::Distance(p, fFrom) > 4 && fPage.toolAt(fPage.mods(), fPage.code(fDown), t) && t != Tool::Menu) {
+        fDrag = true;
+        if (std::exchange(fLeft, false)) unshow();  // it was no press
+      }
       if (fDrag) {
         const MouseTrigger from{fPage.mods(), fPage.code(fDown)};
         fPage.toolAt(from.mods, from.button, t);
@@ -916,15 +1085,21 @@ bool MouseView::pointer(const PointerEvent& e, SkPoint p) {
     }
     fPage.setHeld(e.mods);
     const int b = at(p);
+    const bool row = boxOf(b).contains(p.x(), p.y());
     hot(b);
-    cursor = b >= 0 ? Cursor::Point : Cursor::None;
+    rest(fPad.contains(p.x(), p.y()));
+    cursor = row ? Cursor::Point : Cursor::None;
     tip.clear();
-    if (b >= 0 && !fPage.finding()) tip = fPage.code(b) < 0 ? fPage.nameOf(b) + ": press it once on your mouse, so Fortuan knows it" : fPage.nameOf(b) + ": click, or press it on your mouse";
+    if (b >= 0 && !fPage.finding()) tip = fPage.nameOf(b) + (fPage.code(b) < 0 ? ": press it once on your mouse, so Fortuan knows it" : row ? ": click for its tools" : "");
     return false;
   }
   if (e.kind == PointerEvent::Up) {
     const int b = std::exchange(fDown, -1);
+    const bool left = std::exchange(fLeft, false);
+    release();
+    fPage.letGo();
     if (std::exchange(fDrag, false)) fPage.drop(win);
+    else if (left) { if (fPage.count(0)) fPage.toolsOf(0, win); }
     else if (b >= 0) {
       SkRect r = boxOf(b);
       r.offset(winRect().left(), winRect().top());
@@ -936,19 +1111,25 @@ bool MouseView::pointer(const PointerEvent& e, SkPoint p) {
   const int c = e.button >= kKeyButton ? e.button : std::min(e.button, kMouseButtons - 1);
   const int b = at(p);
   if (fPage.finding() || c > 1) { fPage.pressed(c, win); return true; }
-  if (c == 0 && b >= 0) {  // what it is, a click or a pull, shows when it moves or comes up
+  const bool row = boxOf(b).contains(p.x(), p.y());
+  if (c == 0 && (row || (b >= 0 && fPage.asking() >= 0))) {  // what it is, a click or a pull, shows when it moves or comes up
     fDown = b;
     fFrom = p;
     return true;
   }
-  if (c == 1 && boxOf(b).contains(p.x(), p.y())) {
+  if (c == 1 && row) {
     SkRect r = boxOf(b);
     r.offset(winRect().left(), winRect().top());
     fPage.clicked(b, r);
     return true;
   }
-  if (box().contains(p.x(), p.y()) && fPage.learning() < 0 && fPage.asking() < 0) fPage.pressed(c, win);  // pressed on the mouse: that is the left or the right button
-  else fPage.learn(-1);
+  // pressed on the mouse or on the square: that is the left or the right button
+  if ((b < 0 && !box().contains(p.x(), p.y()) && !fPad.contains(p.x(), p.y())) || fPage.learning() >= 0 || fPage.asking() >= 0) { fPage.learn(-1); return true; }
+  if (c == 1) { fPage.pressed(c, win); return true; }
+  fLeft = true;  // it counts when it comes up; until then it may still pull the tool off the button under it
+  fDown = b;
+  fFrom = p;
+  fPage.show(0);
   return true;
 }
 void MouseView::hoverChanged() {
@@ -956,11 +1137,12 @@ void MouseView::hoverChanged() {
     if (window()->focused() && window()->focused()->typing()) window()->focus(this);
     return;
   }
-  if (fDown >= 0) return;
+  if (fDown >= 0 || fLeft) return;
   hot(-1);
+  rest(false);
   fPage.setHeld(0);
 }
-void MouseView::keysChanged(SkPoint, uint32_t mods) { if (fDown < 0) fPage.setHeld(mods); }
+void MouseView::keysChanged(SkPoint, uint32_t mods) { if (fDown < 0 && !fLeft) fPage.setHeld(mods); }
 bool MouseView::key(const KeyEvent& e) {
   if (e.key != Key::Escape || !e.down || (fPage.learning() < 0 && fPage.asking() < 0)) return false;
   fPage.learn(-1);
@@ -973,13 +1155,13 @@ bool MouseView::key(const KeyEvent& e) {
 float ToolTray::place(float w) {
   fChips.clear();
   const TextKit* kit = window() ? &window()->text() : nullptr;
-  const float h = 26, gap = 5;
+  const float h = 26, gap = 4;  // all of them stand in one row at the usual size of Settings
   float x = 0, y = 0;
   for (Tool t : moreToolChoices()) {
     const std::string name = toolInfo(t).name;
     float tw = 6.2f * (float)name.size();
     if (kit) { SkFont f = kit->ui(); f.setSize(11.5f); tw = utf8::width(f, name); }
-    const float cw = std::ceil(30 + tw);
+    const float cw = std::ceil(26 + tw);
     if (x > 0 && x + cw > w) { x = 0; y += h + gap; }
     fChips.push_back({t, SkRect::MakeXYWH(x, y, cw, h)});
     x += cw + gap;
@@ -1020,8 +1202,8 @@ void ToolTray::paint(SkCanvas* c, const Ctx& x) {
     const SkRRect face = SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(5), ctlCorner(5));
     c->drawRRect(face, fillP(withAlpha(th.ink, hot ? 0.13f : 0.07f)));
     if (hot) c->drawRRect(face, ring(withAlpha(th.ink, 0.3f), 1));
-    drawToolIcon(c, fChips[i].tool, SkRect::MakeXYWH(r.left() + 6, r.centerY() - 7, 14, 14), th.ink);
-    textAt(c, x, toolInfo(fChips[i].tool).name, r.left() + 24, r.centerY() + 4, 11.5f, th.ink);
+    drawToolIcon(c, fChips[i].tool, SkRect::MakeXYWH(r.left() + 5, r.centerY() - 7, 14, 14), th.ink);
+    textAt(c, x, toolInfo(fChips[i].tool).name, r.left() + 21, r.centerY() + 4, 11.5f, th.ink);
   }
 }
 
@@ -1048,43 +1230,103 @@ void MouseView::paint(SkCanvas* c, const Ctx& x) {
     const int code = fPage.code(q.button);
     Tool t = Tool::Pointer;
     const bool finding = fPage.finding(), heard = finding && fPage.pressedOnce(code);
-    const bool has = finding ? heard : fPage.toolAt(mods, code, t), hot = q.button == fHot && !finding, learn = fPage.learning() == q.button || fPage.asking() >= 0;
+    const bool has = finding ? heard : fPage.toolAt(mods, code, t), hot = q.button == fHot && !finding && !fShown, learn = fPage.learning() == q.button || fPage.asking() >= 0;
     if (has || hot || learn) fPic->light(c, b, q.button, th.accent, hot || fPage.learning() == q.button ? 0.45f : has ? 0.2f : 0.1f);
+    const float on = fShown && q.button == fShows ? fSeen : 0;  // it is pressed
+    if (on > 0) fPic->light(c, b, q.button, th.accentFill, 0.85f * on);
     // the line from the button to its words
-    const SkColor line = hot || learn ? th.accent : withAlpha(th.ink, has ? 0.5f : 0.22f);
+    const SkColor line = hot || learn || on > 0 ? th.accent : withAlpha(th.ink, has ? 0.5f : 0.22f);
     const float ex = q.left ? q.r.right() : q.r.left(), ey = q.r.centerY(), bend = q.left ? ex + 12 : ex - 12;
-    c->drawLine(ex, ey, bend, ey, ring(line, 1));
+    const float thick = 1 + 1.2f * on;
+    c->drawLine(ex, ey, bend, ey, ring(line, thick));
     if (th.light) c->drawLine(bend, ey, q.spot.x(), q.spot.y(), ring(withAlpha(SK_ColorWHITE, 0.55f), 1));  // over a dark mouse on a light page
-    c->drawLine(bend, ey, q.spot.x(), q.spot.y(), ring(line, 1));
-    c->drawCircle(q.spot, 2.6f, fillP(hot || learn || has ? th.accent : th.light ? SK_ColorWHITE : th.lab));
+    c->drawLine(bend, ey, q.spot.x(), q.spot.y(), ring(line, thick));
+    c->drawCircle(q.spot, 2.6f, fillP(on > 0 ? th.onAccent : hot || learn || has ? th.accent : th.light ? SK_ColorWHITE : th.lab));
     c->drawCircle(q.spot, 2.6f, ring(withAlpha(SK_ColorBLACK, 0.5f), 1));
-    // the words
+    // the words; one whose button is not known yet is fainter
+    const bool blank = !finding && code < 0;
     const SkRRect face = SkRRect::MakeRectXY(q.r.makeInset(0.5f, 0.5f), ctlCorner(5), ctlCorner(5));
-    c->drawRRect(face, fillP(has ? withAlpha(th.accent, hot ? 0.24f : 0.13f) : withAlpha(th.ink, hot ? 0.1f : 0.05f)));
+    c->drawRRect(face, fillP(has ? withAlpha(th.accent, hot ? 0.24f : 0.13f) : withAlpha(th.ink, hot ? 0.1f : blank ? 0.025f : 0.05f)));
     if (has || hot || learn) c->drawRRect(face, ring(has || learn ? withAlpha(th.accent, 0.7f) : withAlpha(th.ink, 0.3f), 1));  // the free ones stay quiet, like the rows of Settings
+    if (on > 0) c->drawRRect(face, fillP(withAlpha(th.accentFill, on)));
+    auto col = [&](SkColor own) { return on > 0 ? mix(th.onAccent, own, on) : own; };
     c->save();
     c->clipRect(q.r.makeInset(3, 0));
     const float base = q.r.centerY() + 4;
     const std::string name = fPage.nameOf(q.button);
     if (finding) {
-      textAt(c, x, name, q.r.left() + 8, base, 11, heard ? th.ink : th.mut);
+      textAt(c, x, name, q.r.left() + 8, base, 11, col(heard ? th.ink : th.mut));
       if (heard) {
         const float cx = q.r.right() - 14, cy = q.r.centerY();
-        c->drawLine(cx - 4, cy, cx - 1, cy + 3, ring(th.accent, 1.6f));
-        c->drawLine(cx - 1, cy + 3, cx + 5, cy - 4, ring(th.accent, 1.6f));
+        c->drawLine(cx - 4, cy, cx - 1, cy + 3, ring(col(th.accent), 1.6f));
+        c->drawLine(cx - 1, cy + 3, cx + 5, cy - 4, ring(col(th.accent), 1.6f));
       }
     } else if (has) {
-      drawToolIcon(c, t, SkRect::MakeXYWH(q.r.left() + 6, q.r.centerY() - 7, 14, 14), th.ink);
+      drawToolIcon(c, t, SkRect::MakeXYWH(q.r.left() + 6, q.r.centerY() - 7, 14, 14), col(th.ink));
       const std::string tool = toolInfo(t).name;
-      textAt(c, x, tool, q.r.left() + 26, base, 11.5f, th.ink);
+      textAt(c, x, tool, q.r.left() + 26, base, 11.5f, col(th.ink));
       const float w = textW(x, name, 9.5f);
-      if (26 + textW(x, tool, 11.5f) + 8 + w < q.r.width() - 7) textAt(c, x, name, q.r.right() - 7 - w, base - 0.5f, 9.5f, th.mut);
+      if (26 + textW(x, tool, 11.5f) + 8 + w < q.r.width() - 7) textAt(c, x, name, q.r.right() - 7 - w, base - 0.5f, 9.5f, col(th.mut));
     } else {
-      textAt(c, x, name, q.r.left() + 8, base, 11, th.lab);
-      const std::string s = code < 0 ? "?" : "+";
-      textAt(c, x, s, q.r.right() - 9 - textW(x, s, 12), base, 12, hot ? th.ink : th.mut);
+      std::string s = blank ? "press it once" : "+";
+      float fs = blank ? 9.5f : 12, big = 11;
+      if (blank) {  // a long name and the words share the row: both a little smaller, and in a very narrow one a "?"
+        const float k = (q.r.width() - 21) / (textW(x, name, big) + textW(x, s, fs));
+        if (k < 0.75f) s = "?", fs = 12;
+        else if (k < 1) fs *= k, big *= k;
+      }
+      textAt(c, x, name, q.r.left() + 8, base, big, col(blank && !hot ? mix(th.lab, th.dis, 0.4f) : th.lab));
+      const float w = textW(x, s, fs);
+      textAt(c, x, s, q.r.right() - (blank ? 7 : 9) - w, base - (blank ? 0.5f : 0), fs, col(hot ? th.ink : th.mut));
     }
     c->restore();
+  }
+  if (!fPad.isEmpty()) {  // the square
+    const SkRRect face = SkRRect::MakeRectXY(fPad.makeInset(0.5f, 0.5f), cardCorner(6), cardCorner(6));
+    c->drawRRect(face, fillP(fResting ? withAlpha(th.accent, 0.09f) : withAlpha(th.ink, 0.03f)));
+    SkPaint edge = ring(fResting ? th.accent : withAlpha(th.ink, 0.35f), 1);
+    const SkScalar dash[] = {5, 4};
+    edge.setPathEffect(SkDashPathEffect::Make(dash, 0));
+    c->drawRRect(face, edge);
+    const char* say[] = {"Rest the pointer here", "and press any button"};
+    const float fs = std::min(12.f, 12 * (fPad.width() - 14) / std::max(1.f, textW(x, say[0], 12)));
+    for (int i = 0; i < 2; ++i) textAt(c, x, say[i], std::round(fPad.centerX() - textW(x, say[i], fs) / 2), fPad.centerY() - 4 + 17.f * (float)i, fs, fResting ? th.ink : th.mut);
+  }
+  if (fShown) {  // the name of the pressed button, at the button
+    const SkRect r = pill();
+    c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1.5f, 1.5f), r.height(), r.height()), fillP(withAlpha(th.panel, fSeen)));
+    c->drawRRect(SkRRect::MakeRectXY(r, r.height() / 2, r.height() / 2), fillP(withAlpha(th.accentFill, fSeen)));
+    textAt(c, x, fName, r.left() + 11, r.centerY() + 4.3f, 12, withAlpha(th.onAccent, fSeen), false, true);
+  }
+}
+
+// ============================================================================================ the last presses
+
+std::string PressLine::describe() const {
+  std::string s;
+  for (const std::string& t : fPage.presses()) s += (s.empty() ? "" : " | ") + t;
+  return s.empty() ? "Last presses show here." : "Last presses: " + s;
+}
+void PressLine::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  const std::vector<std::string> v = fPage.presses();
+  const float mid = bounds().height() / 2;
+  if (v.empty()) { textAt(c, x, "Last presses show here.", 0, mid + 4, 11.5f, th.mut); return; }
+  textAt(c, x, "Last presses:", 0, mid + 4, 11.5f, th.mut);
+  const float from = textW(x, "Last presses:", 11.5f) + 8, gap = 5, in = 7;
+  auto width = [&](float fs) { float w = -gap; for (auto& t : v) w += textW(x, t, fs) + in * 2 + gap; return w; };
+  float fs = 11;  // five long ones are written smaller, before the oldest gives way
+  while (fs > 9 && width(fs) > bounds().width() - from) fs -= 0.5f;
+  float at = from;
+  for (const std::string& t : v) {
+    const float w = std::ceil(textW(x, t, fs)) + in * 2;
+    if (at + w > bounds().width() + 0.5f) break;
+    const SkRect r = SkRect::MakeXYWH(at, 0, w, bounds().height());
+    const SkRRect face = SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), ctlCorner(4), ctlCorner(4));
+    c->drawRRect(face, fillP(withAlpha(th.ink, 0.07f)));
+    c->drawRRect(face, ring(withAlpha(th.ink, 0.16f), 1));
+    textAt(c, x, t, at + in, mid + fs * 0.36f, fs, th.ink);
+    at += w + gap;
   }
 }
 
@@ -1093,6 +1335,20 @@ void MouseView::paint(SkCanvas* c, const Ctx& x) {
 SkRect toolPlate(View* row, Tool t) {
   auto* v = row && row->describe() == "Tools to drag" ? static_cast<ToolTray*>(row) : nullptr;
   return v ? v->boxOf(t) : SkRect::MakeEmpty();
+}
+
+SkRect mouseRow(View* picture, int button) {
+  auto* v = picture && picture->describe().rfind("Mouse: ", 0) == 0 ? static_cast<MouseView*>(picture) : nullptr;
+  return v ? v->boxOf(button) : SkRect::MakeEmpty();
+}
+SkRect mouseSquare(View* picture) {
+  auto* v = picture && picture->describe().rfind("Mouse: ", 0) == 0 ? static_cast<MouseView*>(picture) : nullptr;
+  return v ? v->square() : SkRect::MakeEmpty();
+}
+std::string mousePill(View* picture, int* button) {
+  auto* v = picture && picture->describe().rfind("Mouse: ", 0) == 0 ? static_cast<MouseView*>(picture) : nullptr;
+  if (button) *button = v ? v->shownNow() : -1;
+  return v ? v->pillNow() : "";
 }
 
 // it asks the window's host for the mice and the keyboard, so it is filled once it stands in a window

@@ -218,12 +218,16 @@ class CompareBar : public View {
     const float rad = corner(5, kCtlR);
     if (!fR[Differ].isEmpty()) drawTxt(c, x, fLeft, fR[Differ].left(), fR[Differ].centerY() + 3.6f, 10, fP->blind() || fP->mixWaiting() >= 0 ? ink : lab, fR[Differ].width());
     const int cur = fP->mixAB();
+    Lit lit(this, c, x);
+    lit.lamp(fR[cur ? ChipB : ChipA], th.accentFill);  // the chosen mix is lit
+    lit.ready();
     for (int k : {0, 1}) {
       const SkRect r = fR[k ? ChipB : ChipA];
       if (r.isEmpty()) continue;
       const bool on = k == cur, wait = fP->mixWaiting() == k;
       // the mix you hear is the chosen one: solid in the accent, like every choice
       c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(on ? th.accentFill : pageC(fHover == (k ? ChipB : ChipA) ? 0xff2a2e37 : kRow)));
+      lit.edge(r, rad, on);
       if (wait && !on) {
         SkPaint d = strokeP(th.accent);
         const SkScalar iv[] = {3, 2};
@@ -245,6 +249,7 @@ class CompareBar : public View {
       const SkRect r = fR[p];
       if (r.isEmpty()) return;
       c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(pageC(fHover == p ? 0xff2a2e37 : kRow)));
+      lit.edge(r, rad);
       float tx = r.left() + 8;
       if (toggle) {  // a tick box, as for every on and off setting
         drawTick(c, th, SkRect::MakeXYWH(r.left() + 6, r.centerY() - kTick / 2, kTick, kTick), isOn ? 1.f : 0.f, fHover == p);
@@ -682,6 +687,7 @@ void MixerPanel::setBlind(bool on) {
   mixHiddenFlag() = fBlind;  // the track headers, the strip beside the devices and the clips of muted tracks (mixer/blind.h)
   if (fS->headers()) fS->headers()->placeMeters();
   if (onBlind) onBlind(fBlind);
+  if (!fBlind) fS->mixerFadersSync();
   if (fBody) fBody->setHidden(fBlind);
   if (fBlindView) fBlindView->setHidden(!fBlind);
   placeAll();

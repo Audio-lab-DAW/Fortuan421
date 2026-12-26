@@ -10,7 +10,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Start Screen… (Ctrl+N) `file.start`
 - Open… (Ctrl+O) `file.open`
 - Open a Backup… `project.openBackup`
-- Bring Back an Unsaved Song… `project.openAutosave`
+- Unsaved Songs… `project.openAutosave`
 - Close Song (Ctrl+W) `project.close`
 
 - Save (Ctrl+S) `project.save`
@@ -494,7 +494,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Customise
   - Customise the Buttons… `view.controls`
-  - Move the Buttons `view.moveButtons`
+  - Customise Transport Bar `view.moveButtons`
   - Bring All Buttons Back `view.controlsReset`
   - Save My Customisations as One File `customise.save`
   - Open a Customisations File `customise.open`

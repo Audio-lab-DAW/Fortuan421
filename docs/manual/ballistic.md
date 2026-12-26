@@ -6,24 +6,35 @@ Everything is shown as something fired. The picture on the left follows the tab 
 
 ## The tabs and their pictures
 
-- **A** and **B**: the oscillator's wavetable as sixteen waves standing one behind the other, the first in front. **Drag anywhere in the stack to turn it** and look at it from the side, from above or along the waves (Shift turns finely, a double-click gives the usual view back). `2D` shows only the wave that sounds, large and flat; `3D` brings the stack back. How you look at it changes nothing in the sound or the song. The bright wave is the one that sounds, right where the position stands between two waves. Drag the dot on the ground line to move through the stack, the dot on the bar to set the level. The round sight on the right shows one cycle exactly as it sounds, with warp and FM. Click the table's name for the 24 built-in tables and your own, click the warp's name for the nine warp modes. A band on the ground line and on the rail beside the waves shows how far the matrix moves the position.
+- **Wavetable A** and **Wavetable B**: the two wavetables Ballistic plays together. The picture shows both beside each other, A in amber on the left and B in blue on the right, each as sixteen waves standing one behind the other, the first in front. The bright wave is the one that sounds.
+  - Under each stack are two sliders: **Position** moves through the wavetable ("wave 5 of 16"), **Level** sets how loud that wavetable is ("off" at 0). Press anywhere on a bar to go there; a double-click brings the start value back.
+  - **Slide along the numbers 1 to 16** beside the waves to move through the wavetable right in the 3D picture. **Drag anywhere else in the waves to turn them** (Shift turns finely, a double-click gives the usual view back). Turning changes nothing in the sound or the song.
+  - The lit half is the one whose controls stand beside the picture. Click the other one to get its controls.
+  - `A + B` shows both or only one. Alone, the wavetable is larger, and the round sight on the right shows one cycle exactly as it sounds, with warp and FM; click the warp's name for the nine warp modes. `2D` shows only the wave that sounds, flat; `3D` brings the stack back.
+  - Click the table's name for the 24 built-in tables and your own. A band on the Position slider and beside the waves shows how far the matrix moves the position.
+
   **Source** on these tabs chooses between a **Table** and a **Cast**, a recorded sound: see below.
 - **Mix**: the payload. Four bars for A, B, Sub and Noise; the chip under each sends it through the filter or past it. Click the sub's or the noise's picture to change its kind.
-- **Filter**: the target the sound passes through. Drag the sight for cutoff and resonance, the amber dot for how far Env 2 moves the cutoff, the dot on the right for the drive. Click the name for the nine filter types (Low-pass 24 and High-pass 24 are new).
-- **Env**: four trajectories. Each has a launch, an apex (attack), a cruise (decay and sustain) and an impact (release). Env 1 is the level, Env 2 moves the filter, 3 and 4 are for the matrix. An envelope that moves nothing yet is dim and says so.
+- **Filter**: the target the sound passes through. Drag the sight for cutoff and resonance, the amber dot for how far Env 2 moves the cutoff, the dot on the right for the drive. Click the name for the eleven filter types. **Phaser** and **Crusher** work on every note by itself: the Phaser sweeps notches through the sound, the Crusher looks at it only so many times a second. **Colour**, the bar at the top, changes Comb, Formant, Phaser and Crusher.
+- **Env**: four trajectories. Each has a launch, an apex (attack), a cruise (decay and sustain) and an impact (release). Env 1 is the level, Env 2 moves the filter, 3 and 4 are for the matrix. An envelope that moves nothing yet is dim and says so. Under **Loop** each can start again and again while the key is down: `Loop` keeps the sustain level, `Loop to nothing` always falls to silence. **Every** says when it starts again: right after attack and decay, or in the song's time.
 - **LFO**: two sweeps drawn over one bar (synced) or two seconds. Drag the dot on the middle line for the rate, the ring on the ground for the fade in.
+  - Five more shapes: **Ramp** (rises once and stays), **Wander**, **Alternate** (one big swing, one small), **Euclid** and **Pulses**. **Form** changes each of them.
+  - **Workshop 1** and **Workshop 2**: two tools for each LFO that change its wave before it moves anything, such as Fold, Steps, Spring or Dice, each with an amount. The faint line is the wave before the tools.
+  - **Tone** runs the LFO 20 to 200 times a second. You no longer hear a movement but a new colour in the sound.
 - **Plan**: the flight plan, a curve of up to 16 waypoints. Drag a waypoint, drag the small ring between two for the bend, double-click to add or remove one. It becomes a source called Plan in the matrix.
-- **Matrix**: fire control. Sixteen links, each "source ▸ target" with a bar. Click the source or the target for its list, drag the bar for how far and which way, right-click to clear a link. Sources: LFO 1 and 2, Env 1 to 4, Velocity, Key, Macro 1 to 4, Plan, and Random (a new value for every note).
+- **Matrix**: what moves stands above, what is moved stands at the side. **Drag in a cell**: up for more, down for the other way round. Right-click or double-click clears it. Sixteen cells can be used at once. Sources: LFO 1 and 2, Env 1 to 4, Velocity, Key, Macro 1 to 4, Plan, Random (a new value for every note) and Spread. `List` shows the same sixteen links as a list, "source ▸ target" with a bar.
+  - **Spread** gives every unison voice its own value, from the lowest to the highest. Drag it to Cutoff and each voice of a chord of saws has its own filter. It needs Unison above 1 and takes more of the computer than anything else here.
+- **Unison in key**: **Steps** in the group of that name on tab Wavetable A or B. The unison voices play notes of the song's key instead of the same note. 2 is every second note, so one key gives a chord. **Way** says whether they stand around, above or below the note you play. The same group on tab Mix chooses where the notes come from: the song's key, the chord lane, a scale of its own or a MIDI track.
 - **FX** and **Space**: after the hit. The distortion's curve, the chorus, the echo as ricochets that get lower with the feedback, and the reverb as dust that settles. Drag the dots; click the distortion's name or the echo's division for their lists.
 
 ## Recorded sounds: Cast
 
 A cast is a recorded sound taken apart so that Ballistic can play it on every key: its waves one after another, its attack, how its pitch moves and how loud it is along the way. A cast keeps the slide, the vibrato and the fading of the original, and still goes through the filter, the envelopes and the matrix like a table.
 
-**Get one.** On tab A or B click `Cast` under **Source**, or the name under it, for the list:
+**Get one.** On tab Wavetable A or Wavetable B click `Cast` under **Source**, or the name under it, for the list:
 
 - `From Fortuan`: 64 sounds made with Fortuan's own instruments, sorted into Strings (Nylon string, Cello, Pizzicato …), Bells and keys (Marimba, Celesta, Kalimba …), Winds and voice (Flute, Horn, Voice …), Synths (Rave organ, Growl, Full-on saw …) and Blends, 25 sounds that are each made of two of the others (Plucked voice, Sung saw, Growling voice …).
-- `From a sound…`: a sound that is in the song, or `Load a file…`. You can also drop a file on the picture, or right-click an audio clip and choose "To a Ballistic cast". One steady note works best; chords, drums and noise have no single pitch to follow. Up to 12 seconds are used.
+- `From a sound…`: a sound that is in the song, or `Load a file…`. You can also drop a file on the picture (on the half of the wavetable it is for), or right-click an audio clip and choose "To a Ballistic cast". One steady note works best; chords, drums and noise have no single pitch to follow. Up to 12 seconds are used.
 
 `Table` brings the wavetable back; the cast is remembered.
 
@@ -54,6 +65,7 @@ The song keeps your own casts and their recordings, so it opens the same on anot
 
 ## What is new since Venom
 
+- Looping envelopes, five LFO shapes, the LFO workshop, LFOs as fast as a tone, Phaser and Crusher, Spread, unison in key, and the matrix as a table.
 - Recorded sounds (Cast) on both oscillators, blending two of them, and an editor for them.
 
 - 8 more wavetables: Organ Bars, Hollow Reed, Spectral Sweep, Phase Bend, Octave Stack, Harmonic Drive, Pulse Train, Dispersion.
@@ -61,4 +73,4 @@ The song keeps your own casts and their recordings, so it opens the same on anot
 - 153 more presets (225 in all), in the groups Bass, Lead, Pluck, Keys, Pad, Chord and FX.
 - The matrix, the flight plan and all pictures above.
 
-`Tables…` on tab A still opens the editor for your own wavetables, shared with [Wavetable](wavetable.md).
+`Tables…` on tab Wavetable A still opens the editor for your own wavetables, shared with [Wavetable](wavetable.md).

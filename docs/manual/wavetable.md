@@ -60,6 +60,9 @@ Every built-in table holds 8 frames of 255 harmonics, rendered with 4-point cubi
 - **`Voices`** (`1` to `5`, whole steps, default `1`): number of stacked unison oscillators per note. Automatically level-compensated (`1.1 / √Voices`) so turning voices up thickens the sound without huge volume jumps, with subtle `±1 ct` natural detune jitter on each oscillator.
 - **`Detune`** (`0 ct` to `60 ct`, default `12 ct`): pitch spread across the unison voices (`±Detune` cents across the stack). Small values (`5–10 ct`) add subtle chorus shimmer; wider values (`18–35 ct`) build huge supersaws and swirling Reese basses. Only heard when **`Voices`** is `2` or higher.
 - **`Stereo`** (`0%` to `100%`, default `70%`): how wide the unison voices are panned left to right (`0%` = stacked mono in the centre, `100%` = full stereo spread). Keep low (`0–20%`) for club-focused bass, or push to `80–100%` for wide pads and leads. Only heard when **`Voices`** is `2` or higher.
+- **`Spread position`** (`−100%` to `+100%`, default `0%`): each unison voice reads the table at its own place around **`Position`**; at `100%` the voices cover the whole table. Rings in the picture show where they stand. Needs **`Voices`** above `1`.
+- **`Spread cutoff`** (`−100%` to `+100%`, default `0%`): each unison voice has its own filter around **`Cutoff`**, at `100%` three octaves down and up.
+- **`Steps in key`** (`0` to `7`, default `0`) and **`Way`** (`Around` | `Up` | `Down`): the unison voices play notes of the song's key instead of the same note. `2` is every second note, so one key gives a chord.
 
 ### Filter & extra sources
 - **`Cutoff`** (`60 Hz` to `18 kHz`, default `6 kHz`): filter cutoff frequency (or centre frequency in **`Band-pass`** mode). Also mapped as Wavetable's default quick-automation lane in the Piano Roll.

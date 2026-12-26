@@ -19,12 +19,14 @@
 #include "arrange/arrange.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/bar_buttons.h"
+#include "arrange/mini_mixer.h"
 #include "arrange/bar_parts.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
+#include "core/ui/glass_windows.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
 #include "core/ui/label_text.h"
@@ -72,8 +74,7 @@ const Icon kHome{16, {{"M3.5 3v10M12.5 3.5 6 8l6.5 4.5z", 1.6f}}};
 const Icon kStop{16, {{"M5 4h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", 1.8f}}};
 const Icon kPlay{16, {{"M5 3.4v9.2l7.6-4.6z", 1.6f}}};
 const Icon kRec{16, {{"M12.6 8a4.6 4.6 0 1 1-9.2 0a4.6 4.6 0 1 1 9.2 0z", 1.8f}}};
-const Icon kKeys{20, {{"M3.3 4h13.4a1.8 1.8 0 0 1 1.8 1.8v8.4a1.8 1.8 0 0 1-1.8 1.8H3.3a1.8 1.8 0 0 1-1.8-1.8V5.8A1.8 1.8 0 0 1 3.3 4z", 1.5f},
-                      {"M4 6.6h1.8v1.6H4zM6.9 6.6h1.8v1.6H6.9zM9.8 6.6h1.8v1.6H9.8zM12.7 6.6h1.8v1.6h-1.8zM5.4 9.2h1.8v1.6H5.4zM8.3 9.2h1.8v1.6H8.3zM11.2 9.2h1.8v1.6h-1.8zM14.1 9.2h1.8v1.6h-1.8zM6.2 11.9h7.6v1.6H6.2z", 0}}};
+const Icon kWindow{16, {{"M3.2 3h9.6a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H3.2a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 3.2 3zM1.7 6.2h12.6", 1.4f}}};  // a window: its outline and the line under its title
 const Icon kMetro{16, {{"M6 2.5h4l2.6 11H3.4z", 1.5f}, {"M8 10.5 12 3.5", 1.5f}}};
 const Icon kFollow{16, {{"M2.4 2.6h5L4.9 5.8zM4.9 5.8v7.8M8.4 9h5.2M11.2 6.6l2.4 2.4-2.4 2.4", 1.6f}}};  // the playhead and where the view goes
 const Icon kScope{24, {{"M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", 2, 0.55f}, {"M5 16c2 0 2.5-7 5-7s2.5 5 4.5 5 2-3 4.5-3", 2}}};
@@ -571,7 +572,7 @@ void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
 
 void WebGroup::paint(SkCanvas* c, const Ctx& x) {
   if (bare && !(x.th.flat && ground == WebButton::Well)) return;
-  SkRect b = bounds();
+  SkRect b = face();
   SkPaint p;
   p.setAntiAlias(true);
   if (x.th.flat) {
@@ -1148,6 +1149,12 @@ class TopBar : public View {
 class TopRow : public View {
  public:
   TopRow() { movesWindow = true; row(); alignItems(2); outset = 0; }
+  std::function<void()> onEmptyRight;  // a right-click that no part of the row took
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.button != 1 || !onEmptyRight) return false;
+    if (e.kind == PointerEvent::Down) onEmptyRight();
+    return true;
+  }
   void paint(SkCanvas* c, const Ctx& x) override { topGround(c, x.th, bounds()); }
 };
 
@@ -1180,7 +1187,9 @@ SkRect ArrangeScreen::tabSignBox() const { return static_cast<TabStrip*>(fTabStr
 std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }
 
 void ArrangeScreen::buildTopBar() {
-  fTopRow = add<TopRow>();
+  auto* whole = add<TopRow>();
+  fTopRow = whole;
+  whole->onEmptyRight = [this] { if (runCmd) runCmd("view.moveButtons"); };
   auto end = [this] { View* v = fTopRow->add<View>(); v->movesWindow = true; v->width(0); v->shrink(0); v->height(1); return v; };
   fTopLeft = end();
   View* bar = fTopRow->add<TopBar>();
@@ -1236,7 +1245,7 @@ void ArrangeScreen::buildTopBar() {
   plus->onClick = [this, plus] {
     SkRect r = plus->winRect();
     openMenu(*window(), menuOf({{"New project…", [this] { if (runCmd) runCmd("project.new"); }}, {"Open…", [this] { if (onOpenFile) onOpenFile(); }},
-                                   {"Bring back an unsaved song…", [this] { if (runCmd) runCmd("project.openAutosave"); }},
+                                   {"Unsaved songs…", [this] { if (runCmd) runCmd("project.openAutosave"); }},
                                    {"New song", [this] { if (runCmd) runCmd("project.newDefault"); }},
                                    {"Save as template…", [this] { if (runCmd) runCmd("project.saveTemplate"); }},
                                    {"Start me a loop", [this] { if (runCmd) runCmd("project.startLoop"); }}}),
@@ -1262,7 +1271,6 @@ void ArrangeScreen::buildTopBar() {
   auto* re = gu->add<WebButton>("", &kRedo, [this] { redo(); });
   fRedoBtn = re;
   re->cmd = "edit.redo";
-  un->onRightClick = re->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
   re->grow();
   re->ink = 0xffcfd3db;
   // right-click: the list of steps (the web app's Undo, Redo and Time Machine buttons)
@@ -1274,9 +1282,8 @@ void ArrangeScreen::buildTopBar() {
   // Time Machine (lit, the page's .tmic)
   WebGroup* gm = group(32);
   auto* tm = fHistB = gm->add<HistoryButton>([this] { if (onTimeMachine) onTimeMachine(); });
-  tm->onRightClick = steps(tm, -1);
   tm->first = true;
-  tm->onRightClick = [this] { if (runCmd) runCmd("edit.undoHistory"); };
+  tm->onRightClick = steps(tm, 0);
   tm->grow();
   tm->tip = "Time Machine: every saved version of this song on a timeline. Go back to any point, or fork from it";
   // help and notices
@@ -1286,14 +1293,15 @@ void ArrangeScreen::buildTopBar() {
   hp->grow();
   fHelpBtn = hp;
   hp->onFn = [this] { return tutorial() != nullptr; };
-  hp->tip = "Tutorial mode: point at any button or area and an arrow explains what it does. Right-click: tips, lessons, tour, shortcuts, what is new";
-  hp->onClick = [this] { toggleTutorial(); };
+  hp->tip = "Help: search, point at things, tutorials. Right-click: shortcuts, what is new, report a problem";
+  hp->onClick = [this] { if (tutorial()) toggleTutorial(); else if (onHelp) onHelp(); };
   hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
-    openMenu(*window(), menuOf({{"Tips…", R("help.tips")}, {"Lessons…", R("help.lessons")}, {"Guided tour", R("help.tour")}, {"Keyboard shortcuts", R("help.shortcuts")},
-                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}}),
-             {r.right() - 180, r.bottom() + 2});
+    std::vector<MenuItem> m = menuOf({{"Point at things", R("help.tutorial")}, {"Tutorials…", R("help.lessons")}, {"Keyboard shortcuts", R("help.shortcuts")},
+                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}});
+    addControlItems(m, "top.help");
+    openMenu(*window(), std::move(m), {r.right() - 180, r.bottom() + 2});
   };
   WebGroup* gb = group(32);
   auto* bell = fBell = gb->add<BellButton>([this] { if (runCmd) runCmd("view.notifications"); });
@@ -1308,7 +1316,7 @@ void ArrangeScreen::buildTopBar() {
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
-  barControl("top.help", "Tutorial mode button", hp, 34, false, hp, true);
+  barControl("top.help", "Help button", hp, 34, false, hp, true);
   barControl("top.notifications", "Notifications button", bell, 30, false, bell, true);
 }
 
@@ -1354,6 +1362,7 @@ void ArrangeScreen::buildFloats() {
   fTools->justify(2).gap(5).padding(6, 8);
   fModeTools = fLeftV->parent()->parent()->add<FloatTools>();
   fModeTools->padding(kModesY, kModesX);
+  for (View* v : {fHeadTools, fTools, fModeTools}) v->overGlass = true;
   auto group = [](View* in, float w) {
     auto* g = in->add<WebGroup>(true);
     g->width(w);
@@ -1495,6 +1504,7 @@ void ArrangeScreen::buildFloats() {
 void ArrangeScreen::buildBottom() {
   auto holder = std::make_unique<FloatHolder>();  // transport bar + Map, under the devices dock
   FloatHolder* h = fFoot = holder.get();
+  h->overGlass = true;
   analysers.bottom = h->add<View>();  // a docked analyser above the transport bar
   h->floats(analysers.bottom, [v = analysers.bottom](auto& panels, auto&) { panels.push_back({v->bounds(), 0, pageC(0xff121417), 1}); });
   // the transport bar
@@ -1503,15 +1513,20 @@ void ArrangeScreen::buildBottom() {
   outer->padding(4, 10);  // 50 high with the bar, less when the bar is drawn smaller
   auto* bar = outer->add<BottomBar>();
   fTransport = bar;
+  // an empty place: straight to moving the parts, without a menu (Ilja, 26 Dec 2026)
+  bar->onEmptyRight = [this] { if (runCmd) runCmd("view.moveButtons"); };
   // smoked glass: a black tint one sees through; no rim of light, a dark edge and a soft shadow instead. One pane from
   // edge to edge, or one for each island (Settings > Look > Bar as three islands)
   h->floats(outer, [bar](auto& panels, auto&) {
     const SkRect f = bar->frame();
     const float s = bar->fitScale();
+    const bool own = glassPart("bar");  // Settings > Look > Theme > Glass windows: the bar's own glass
     for (const SkRect& r : bar->isles())
-      panels.push_back({SkRect::MakeXYWH(f.left() + r.left() * s, f.top() + r.top() * s, r.width() * s, r.height() * s), BottomBar::kRadius * s, pageC(0xff07080a), 0.42f, true, true});
+      panels.push_back({SkRect::MakeXYWH(f.left() + r.left() * s, f.top() + r.top() * s, r.width() * s, r.height() * s), BottomBar::kRadius * s, own ? 0 : pageC(0xff07080a), own ? 1 : 0.42f, !own, true});
   });
   h->keeps(bar);
+  bar->setGlass("bar", true);
+  bar->glassKeeps = true;
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);
@@ -1531,7 +1546,8 @@ void ArrangeScreen::buildBottom() {
   auto* ai = fAsk = bar->add<AskButton>([this] { if (runCmd) runCmd("help.assistant"); });
   ai->style = WebButton::Plain;
   ai->height(30);
-  ai->tip = "Ask Axolotl, the assistant";
+  ai->tip = "Ask Axolotl, the assistant. A second press closes it";
+  ai->onFn = [this] { return cmdOn && cmdOn("help.assistant"); };
   ai->moved = [ai] { FloatHolder::moved(ai); };  // the island grows with it: no layout, its neighbours never move
   bar->stretchy = ai;
   bar->stretchW = [ai] { return ai->shown(); };
@@ -1548,6 +1564,8 @@ void ArrangeScreen::buildBottom() {
   fCapture = cap;
   cap->first = true;
   cap->grow();
+  cap->tinted = true;
+  cap->onFn = [this] { return cmdOn && cmdOn("capture.window"); };
   cap->tip = "Capture: the notes you just played, ready to become a clip. Right-click: what you played before, and the button's picture and place";
   cap->onRightClick = [this, cap] {
     MenuItem h;
@@ -1557,25 +1575,24 @@ void ArrangeScreen::buildBottom() {
     addControlItems(m, "transport.capture");
     openBarMenu(cap, std::move(m));
   };
-  // two halves (Ilja, 23 Dec 2026): the computer's keys play notes, and the window with the keys shows
+  // Ilja's pick "Second appears" (26 Dec 2026): one button, the computer's keys play notes; only while they do a smaller one
+  // slides out beside it, for the window with the keys
   WebGroup* gk = group(58);
-  auto* kb = gk->add<View>();
-  kb->row().alignItems(3).grow();
+  gk->bare = true;  // the part draws its face, as wide as the buttons it shows
+  gk->card = 0;     // so the bar's glass shows in the rest of its room
+  auto* kb = fKeysPart = gk->add<KeysPart>(&kWindow);
+  kb->grow();
   kb->tip = "Computer keyboard piano";
-  auto half = [&](WebButton* b, const char* command, const char* tip) {
+  auto runs = [this](WebButton* b, const char* command, const char* tip) {
     b->onClick = [this, command] { if (runCmd) runCmd(command); frameStateChanged(); };
-    b->grow();
     b->onInk = 0xff4cc9f0;
     b->onFn = [this, command] { return cmdOn && cmdOn(command); };
     b->tip = tip;
     b->cmd = command;
-    return b;
   };
-  auto* kbPlay = half(kb->add<WebButton>("", &kKeys), "keyboard.play", "Play notes with the computer's keyboard: on or off, also while the window is hidden");
-  kbPlay->first = true;
-  fKeysLit = kb->add<KeysButton>(nullptr);
-  auto* kbWin = half(fKeysLit, "view.keyboard", "Show or hide the keyboard piano window");
-  fKeysB = kbWin;
+  fKeysLit = kb->play;
+  runs(kb->play, "keyboard.play", "Keys play notes: on / off");
+  runs(kb->win, "view.keyboard", "Keyboard piano window");
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
   fLocL->tip = "Loop start, and the part of the song it is in. Drag up or down: whole bars. Right-click: loop a part of the song";
@@ -1725,11 +1742,15 @@ void ArrangeScreen::buildBottom() {
   ga->userHides = [this](const char* id) { return pref && pref(std::string("ui.hide.") + id) == "1"; };
   ga->resized = [bar] { bar->relayout(); };
   fAutoSync = [ga](bool force) { ga->sync(force); };
-  // the Mixer: its window peeks out over the button under the pointer (pick MX3)
+  // the Mixer: a key whose three sliders stand as its faders do
   WebGroup* gx = group(78);
   auto* mx = gx->add<MixerButton>(this, [this] { toggleMixer(); });
   mx->onRightClick = [this] { toggleMasterPop(); };
   fMixerBtn = mx;
+  mx->onHover = [this, mx](bool over) {
+    if (!fMini && over && window()) fMini = window()->root()->add<MiniMixer>(this, mx);  // the window's last part: over the devices
+    if (fMini) fMini->button(over);
+  };
   mx->first = true;
   mx->grow();
   mx->textInk = 0xffdcdee6;
@@ -1743,6 +1764,11 @@ void ArrangeScreen::buildBottom() {
   gl->card = 0;  // quiet: a small number on the bar, like the CPU
   auto* lb = gl->add<LoudButton>(loud, [this] { toggleLoudness(); });
   fLoudBtn = lb;
+  lb->onRightClick = [this, lb] {
+    std::vector<MenuItem> m = loud.targetMenu();
+    addControlItems(m, "transport.loudness");
+    openBarMenu(lb, std::move(m));
+  };
   lb->first = true;
   lb->ground = WebButton::Well;
   lb->grow();
@@ -1824,12 +1850,8 @@ void ArrangeScreen::buildBottom() {
     }
     placeBarParts();
   };
-  // ---- the Map's tab (picks MP1, then MT1 of 24 Dec): grown out of the bar's edge; its menu holds the Map's other pictures
-  fHandleOwn = std::make_unique<MapHandle>();
-  auto* mh = fMapHandle = static_cast<MapHandle*>(fHandleOwn.get());
-  mh->onClick = [this] { toggleMap(true); };
-  mh->onMenu = [this](SkPoint at) { mapMenu(at); };
-  mh->tip = "Show or hide the Map: stereo picture, spectrum, the song's wave, levels and the song overview. While the Map is only up under the pointer, a click keeps it. Its height: drag the Map's edge. Right-click: Spectrum, Visualizer";
+  // ---- the Map's tab (picks MP1, then MT1 of 24 Dec): grown out of the bar's edge; its menu says where the Map sits
+  auto* mh = fMapHandle = newDock(nullptr).tab;
   mh->cmd = "view.map";
   // ---- a narrow window: these take their small form or go to the second row, one after the other, until the bar fits
   const size_t mixFold = bar->folds.size();
@@ -1899,13 +1921,9 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.record", "Record button", recB, 32, true, recB, true);
   barControl("transport.capture", "Capture button", cap, 74, false, cap, true);
   barControl("transport.keyboard", "Keyboard piano button", kb, 56, false, nullptr, true);
-  for (auto* b : {kbPlay, kbWin}) {
+  for (WebButton* b : {(WebButton*)kb->play, kb->win}) {
     b->menuMark = false;
-    b->onRightClick = [this, b] {
-      std::vector<MenuItem> items;
-      addControlItems(items, "transport.keyboard");
-      openBarMenu(b, std::move(items));
-    };
+    b->onRightClick = [this, b] { barRightClick(b, "transport.keyboard"); };
   }
   // The Spectrum has its own button in the Map's corner (Ilja, 24 Dec 2026: "too
   // much out in the open" on the bar). Customise the buttons can put the Spectrum on the bar.
@@ -1931,9 +1949,12 @@ void ArrangeScreen::buildBottom() {
   ga->sync(true);
   // the Map
   fMap = h->add<ArrMapPanel>(this);
-  // its edge, dragged far past its smallest height and let go there: it hides (pick MR1)
+  fDocks[0]->map = fMap;
+  fOverview = fMap->song();
+  listMaps();
+  // its edge, dragged far past its smallest size and let go there: it hides (pick MR1)
   fMap->onHideDrag = [this] { if (mapShown()) toggleMap(); };
-  analysers.opened = [this] { fSpecBtn->invalidate(); fMap->specButton()->invalidate(); };
+  analysers.opened = [this] { fSpecBtn->invalidate(); for (ArrMapPanel* m : fMaps) m->specButton()->invalidate(); };
   fBottom = h;
   analysers.window = [this] { return window(); };
   analysers.engine = [this] { return fEngine.get(); };
@@ -1950,15 +1971,6 @@ void ArrangeScreen::buildBottom() {
     m.run = [this] { toggleSpectrum(); };
     o.push_back(std::move(m));
   };
-  viz.mapItem = [this] {
-    MenuItem m;
-    m.label = "Map";
-    m.sub = "the small picture of the whole song";
-    m.check = true;
-    m.checked = mapShown();
-    m.run = [this] { toggleMap(true); };
-    return m;
-  };
   auto track = [this](const std::string& id) -> const song::Track* {
     if (fSong) for (auto& t : fSong->tracks) if (t.id == id) return &t;
     return nullptr;
@@ -1972,13 +1984,66 @@ void ArrangeScreen::buildBottom() {
 void ArrangeScreen::mixerLook(const std::string& id) {
   auto* b = static_cast<MixerButton*>(fMixerBtn);
   b->setLook(MixerButton::lookOf(id));
+  mixerFadersSync();
   fMixerPair();
   b->invalidate();
   if (fTransport) fTransport->relayout();
 }
 
 void ArrangeScreen::mixerFader(int track, float pos) {
-  if (fMixerBtn) static_cast<MixerButton*>(fMixerBtn)->faderMoved(track, fSong ? (int)fSong->tracks.size() : 1, pos);
+  if (!fSong || track >= (int)fSong->tracks.size()) return;
+  fFaderLive[track] = pos;
+  const int n = (int)fSong->tracks.size();
+  if (track >= 0) fFaderLast[n <= 3 ? track : track * 3 / n] = fSong->tracks[(size_t)track].id;
+  mixerFadersSync();
+}
+
+void ArrangeScreen::mixerFaderDone() {
+  fFaderLive.clear();
+  mixerFadersSync();
+}
+
+// Each slider is a third of the tracks in their order: the one whose fader was moved last, else the first that is no group.
+int ArrangeScreen::faderTrack(int slider) const {
+  if (!fSong) return -1;
+  const int n = (int)fSong->tracks.size();
+  int first = -1, single = -1;
+  for (int t = 0; t < n; ++t) {
+    if ((n <= 3 ? t : t * 3 / n) != slider) continue;
+    const song::Track& k = fSong->tracks[(size_t)t];
+    if (k.id == fFaderLast[slider]) return t;
+    if (first < 0) first = t;
+    if (single < 0 && !k.group && !k.bus) single = t;
+  }
+  return single >= 0 ? single : first;
+}
+
+// The Mixer button's three sliders stand where the faders stand; the master's fader takes all of them with it.
+void ArrangeScreen::mixerFadersSync() {
+  if (!fMixerBtn || !fSong || (fMixer && fMixer->blind())) return;  // a Blind test: the faders must not tell which mix is on
+  const int n = (int)fSong->tracks.size();
+  // a volume turned anywhere else (a track's header, a controller) is a fader that was moved, too
+  int moved = -1, many = (int)fFaderSeen.size() == n ? 0 : 2;
+  fFaderSeen.resize((size_t)n);
+  for (int t = 0; t < n; ++t) {
+    const song::Track& k = fSong->tracks[(size_t)t];
+    auto& s = fFaderSeen[(size_t)t];
+    if (s.first != k.id) s = {k.id, k.vol}, many = 2;
+    else if (s.second != k.vol) s.second = k.vol, moved = t, ++many;
+  }
+  if (many == 1) fFaderLast[n <= 3 ? moved : moved * 3 / n] = fSong->tracks[(size_t)moved].id;
+  auto live = [this](int t, double gain) { const auto it = fFaderLive.find(t); return it == fFaderLive.end() ? gain : 2.0 * it->second * it->second; };
+  const double db = mixValue("ms", fSong->masterDb);
+  const double master = live(-1, db <= -60 ? 0 : std::pow(10, db / 20));
+  float pos[3];
+  for (int i = 0; i < 3; ++i) {
+    const int t = faderTrack(i);
+    if (t < 0) { pos[i] = faderPos(master); continue; }
+    const song::Track& k = fSong->tracks[(size_t)t];
+    pos[i] = faderPos(live(t, mixValue("t:" + k.id + ":vol", k.vol)) * master);
+  }
+  static_cast<MixerButton*>(fMixerBtn)->faders(pos);
+  if (fMini) fMini->faders();
 }
 
 void ArrangeScreen::captureChanged() {
@@ -1986,6 +2051,11 @@ void ArrangeScreen::captureChanged() {
   uint32_t keys = 0;
   if (heldNotes) for (int p : heldNotes()) keys |= KeysButton::keyOf(p);
   fKeysLit->hold(keys);
+}
+
+SkRect ArrangeScreen::keysButton() const {
+  for (const View* v = fKeysPart; v; v = v->parent()) if (v->hidden()) return SkRect::MakeEmpty();
+  return fKeysPart ? fKeysPart->windowPlace() : SkRect::MakeEmpty();
 }
 
 // right-click on the loop's start or end: every part of the song, the looped one ticked
@@ -2070,7 +2140,9 @@ void ArrangeScreen::setSideRoom(float w) {
 }
 
 void ArrangeScreen::setFoot(float h) {
-  for (View* v : {(View*)this, fSideV, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
+  fFootH = h;
+  for (auto& d : fDocks) mapUnder(*d);
+  for (View* v : {(View*)this, fSideV, fLeftV->parent()->parent()->parent(), fLeftV->parent()->parent(), fLeftV->parent(), fLeftV, fMapSlot[0], fMapSlot[1], (View*)fClipsV, (View*)fClipsV->canvas(), (View*)fSongOv, fTools, fModeTools}) v->setUnder(h);
   // scrolled up, the track headers and the buttons on them go over the ruler and its rows, up to the top bar (Ilja, 23 Dec 2026)
   const float over = fMode == Mode::Live ? 0 : ArrRuler::kH + rowsAbove();
   for (View* v : {(View*)fHeaders, (View*)fHeaders->parent(), fHeadTools}) v->setUnder(h, 0, 0, over);
@@ -2078,20 +2150,6 @@ void ArrangeScreen::setFoot(float h) {
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, (View*)fRangeBox, fTimeline->parent(), fAutoHold}) if (v) v->setUnder(h, l, r);
   for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
-}
-
-void ArrangeScreen::toggleMap(bool slide) {
-  if (!fMap) return;
-  // up under the pointer already: it only stays, nothing moves. Out of hiding: it slides in
-  if (slide && !mapShown() && !fPeek.home) slideMap(); else showMap(!mapShown());
-  if (onMapShown) onMapShown(mapShown());
-}
-
-void ArrangeScreen::showMap(bool on) {
-  if (!fMap || (on == mapShown() && (!fPeek.home || fPeek.slide))) return;  // on its way in already: it goes on
-  if (!on) fPeek.armed = false;
-  dockMap(on);
-  frameStateChanged();
 }
 
 void ArrangeScreen::setHeadersRight(bool on) {
@@ -2123,6 +2181,15 @@ void ArrangeScreen::frameStateChanged() {
     static_cast<WebButton*>(fAutoMode)->setIcon(autoMode == AutoRec::Touch ? &kModeTouch : autoMode == AutoRec::Latch ? &kModeLatch : &kModeWrite);
   }
   if (fAutoSync) fAutoSync(false);
+  if (fSong && monitorHears) {  // an Auto input monitor lights and goes out with play and stop: drawn again only then
+    std::string heard;
+    for (size_t k = 0; k < fSong->tracks.size(); ++k) heard += monitorHears((int)k) ? '1' : '0';
+    if (heard != fHeard) {
+      fHeard = heard;
+      if (fHeaders) fHeaders->invalidate();
+      if (onHeard) onHeard();
+    }
+  }
   if (onState) onState();
 }
 

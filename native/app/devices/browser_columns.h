@@ -42,6 +42,8 @@ class ColumnsView : public ui::View {
   void setColumn(float w) { if (w != fW) { fW = w; reveal(); invalidate(); } }
   bool marks = true;                                   // dots and stars on things
   std::function<void(const ColNode&, int clicks)> onPick;
+  std::function<void()> onLet;  // as in BrowseList
+  bool pressed() const { return fGrab.held; }
   std::function<void(const ColNode&, int phase, SkPoint win)> onDrag;
   std::function<void(const ColNode&)> onStar;
   std::function<void(const ColNode&, SkPoint at)> onDot, onMenu;

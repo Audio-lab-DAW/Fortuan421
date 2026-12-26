@@ -8,6 +8,7 @@
 #include "core/safe_text.h"
 #include "frame/keyboard_pic.h"
 #include "frame/settings_look.h"
+#include "frame/settings_mouse.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPathBuilder.h"
@@ -533,6 +534,16 @@ KeyList* addKeyHits(View* page, const std::string& query, KeySay say) {
 // ---------------------------------------------------------------- the page
 
 namespace {
+// shortcuts while the keyboard piano plays: off, and said in a few plain words for who wants them (Ilja, 26 Dec 2026)
+void addPianoKeys(View* page, Prefs& p, const std::function<View*(View*, const SettingRow&)>& addRow) {
+  View* q = addStripSection(page, "keys", "Advanced: shortcuts while you play", {}, p, addRow);
+  View* t = q->add<View>();
+  t->padding(6);
+  t->add<Label>("With the keyboard piano on, letters, numbers and signs only play notes. Space, Enter and " + std::string(kPrimary == kCmd ? "Cmd" : "Ctrl") +
+                " shortcuts still work. Want more shortcuts while you play? Choose how:", 2, Label::Lab);
+  addStripSection(q, "keys", "", {"keyboard.shiftKeys", "keyboard.keepKeys"}, p, addRow);
+}
+
 // the user's keyboard with what is on it: hold or click Shift, Ctrl and so on to see the other keys; a click on a key shows
 // in the list everything that is on it, a right-click changes it
 class KeysPage : public View {
@@ -555,6 +566,7 @@ class KeysPage : public View {
       fPic->onKeyMenu = [this](Key k, uint32_t m, SkRect cap) { menu(k, m, cap); };
     }
     addStripSection(this, "keys", "", {"keys.set", "keys.layout", "view.commandsTab"}, p, addRow);
+    addPianoKeys(this, p, addRow);
     fList = add<KeyList>(r, std::move(say));
     fList->onFill = [this] {
       if (!fPic) return;
@@ -577,6 +589,13 @@ class KeysPage : public View {
   KeyMark markOf(Key k, uint32_t m) const {
     KeyMark q;
     const auto v = on(k, m);
+    if (const ui::ArrangeScreen* A = m ? nullptr : mouseToolsOf(); A && A->holdOn(k)) {  // a mouse tool that is held comes first (Mouse tools, the page beside this one)
+      const auto t = A->moreTools()[(size_t)A->holdAt(k)].tool;
+      q.icon = [t](SkCanvas* c, const SkRect& r, SkColor col) { ui::drawToolIcon(c, t, r, col); };
+      q.color = window()->theme().accent;
+      q.tip = ui::triggerName(ui::holdOf(k)) + ": " + ui::toolInfo(t).name + " while it is held, from Mouse tools" + (v.empty() ? "" : ". " + v[0]->title + " waits until the tool is off it");
+      return q;
+    }
     if (v.empty()) return q;
     q.text = onKeycap(v[0]->title);
     q.color = tabColor(chapterOf(*v[0]).tab, window()->theme());
@@ -617,6 +636,7 @@ KeyList* addKeysPage(View* page, Prefs& p, const std::function<View*(View*, cons
   const KeySource s = settingsKeys();
   if (!s.cmds) {  // a test that opens Settings without the app: only the rows
     addStripSection(page, "keys", "", {"keys.set", "keys.layout", "view.commandsTab"}, p, addRow);
+    addPianoKeys(page, p, addRow);
     return nullptr;
   }
   return page->add<KeysPage>(*s.cmds, s.host, p, addRow, std::move(say))->list();

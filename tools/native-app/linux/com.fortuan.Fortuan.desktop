@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Fortuan
+GenericName=Music studio
+Comment=Record, make beats and melodies, mix and play live
+Exec=fortuan %f
+Icon=com.fortuan.Fortuan
+Terminal=false
+Categories=AudioVideo;Audio;Sequencer;Midi;Mixer;Recorder;
+Keywords=DAW;music;recording;beats;synth;VST3;CLAP;MIDI;
+MimeType=application/x-fortuan-song;
+StartupWMClass=com.fortuan.Fortuan

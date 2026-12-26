@@ -147,6 +147,11 @@ struct DeviceHost {
   // how the controls show while the parameters are hidden: "hover", "picture" or "" = as the device starts (kept with the song, no undo step)
   std::function<std::string(const std::string& id)> picView;
   std::function<void(const std::string& id, const std::string& mode)> setPicView;
+  // which halves show and how it was before it was folded (kept with the song, no undo step); 0 = nothing was kept, -1 = not known here
+  std::function<int(const std::string& id)> shownView;
+  std::function<void(const std::string& id, int bits)> setShownView;
+  // folds the device to its side strip or opens it; all = the whole chain with it. Without it the panel folds alone
+  std::function<void(const std::string& id, bool fold, bool all)> foldDevice;
   std::function<fm::Value()> modsTrack, modsTracks;         // the device's track, all tracks
   std::function<void(const fm::Value& mods)> setMods;       // the track's whole list changed
   std::function<void(const std::string& modId, SkRect from)> mapMod;  // the next knob clicked gets it; the same one again = stop
@@ -203,7 +208,7 @@ class PictureView : public ui::View {
   PicUi& ui() { return fUi; }
   std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
-  Cursor cursorAt(SkPoint p, uint32_t) const override { return fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return slidesAt(p) || (fDrag && fHeld.look == PicHandle::Thumb) ? Cursor::SizeH : fUi.draw && !fDrag ? Cursor::Cross : fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override;
@@ -249,6 +254,7 @@ class PictureView : public ui::View {
   void sent(const std::vector<std::string>& keys);
   const InstPic* fInst = nullptr;
   double tail() const;
+  const char* slidesAt(SkPoint p) const;  // a drag there slides a value
   const char* turnsAt(SkPoint p) const;  // a drag there turns the picture itself
   Moving fMove;
   StillCopy fStill;
@@ -369,8 +375,9 @@ class DevicePanel : public ui::View {
   std::vector<ui::MenuItem> pictureMenu();
   void setPicMode(const std::string& mode);
   void hoverWithin(bool in) override;
-  void setFolded(bool f);  // both halves hidden: only the side rail with the title shows
-  bool folded() const { return fFolded; }
+  void setFolded(bool f);  // both halves hidden: only the side rail with the title shows. Opened again, it shows what it showed before
+  bool folded() const { return !fShowVis && !fShowPar; }
+  bool sliding() const { return fMotion != Still; }  // on its way to another width
   void setPicked(bool on);  // its side rail stands on a tint of the accent
   bool picked() const;
   // the twin button (left of the presets, split in half over the border between picture and parameters) hides the
@@ -460,7 +467,7 @@ class DevicePanel : public ui::View {
   std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;
   std::vector<std::function<void()>> fPairChecks;  // the small pictures between two dials look whether their dials moved
   void buildGrid();
-  void buildPen(View* row);  // Kick designer, Fractal: Pitch / Amp, Draw, Reset
+  void buildPen();  // Kick designer, Fractal: Pitch / Amp, Draw, Reset as small buttons on the picture's top left (rules MT1 to MT3)
   void buildPads(View* top);  // Drum kit: + Kick designer, Default kit; the selected pad's name
   void padsChanged(const std::string& key);
   const VoiceLive* voiceNow() const { return fHost && fHost->voice ? fHost->voice(fS) : nullptr; }
@@ -541,6 +548,10 @@ class DevicePanel : public ui::View {
   bool tick(double now) override;
   float twinX() const;
   float topPad() const;
+  int fBefore = 3;  // what showed before it was folded: 1 the picture, 2 the parameters
+  void keepShown();
+  void stripButtons();
+  IconButton* fChangeBtn = nullptr;
   enum { Still, Fading, Moving } fMotion = Still;
   ui::Tween fMove;
   bool fComeVis = false, fComePar = false, fGoVis = false, fGoPar = false;
@@ -562,7 +573,8 @@ class DevicePanel : public ui::View {
   std::vector<std::pair<std::string, ui::Dial*>> fDials;
   std::vector<std::pair<std::string, ui::Slider*>> fSliders;  // parameters a designed layout shows as one-line sliders
   std::vector<std::pair<std::string, ui::Button*>> fChoices;
-  ui::Button *fKeyBtn = nullptr, *fPenReset = nullptr, *fModeBtn = nullptr;
+  ui::Button *fKeyBtn = nullptr, *fModeBtn = nullptr;
+  View* fPenReset = nullptr;
   class DeviceRail* fRail = nullptr;
   RailGrab fRailGrab;
   void sidechainMenu(const SkPoint* at = nullptr);  // null = under its button
@@ -634,6 +646,7 @@ class ChainPlus : public ui::View {
   bool joined = false;  // as ChainGap's
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool hitSelf(SkPoint p) const override;
+  void shows(const std::function<void(const SkRect& r)>& f) const;  // what of it hides the song behind it, in own points: its card or cards, at rest the "+"
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override;
   void wake(double now) override;
@@ -645,6 +658,7 @@ class ChainPlus : public ui::View {
   void slide(double t);
   void put(float extra);
   void kinds();
+  float tall() const;  // how high its card stands now
   // where an effect can stand and there are plug-ins too, the card has two buttons, one over the other: Effect, Plug-in
   int part(float y) const { return fBoth && fOpen && y > bounds().centerY() ? 1 : 0; }
   int fPart = 0, fHeldPart = 0;
@@ -763,8 +777,10 @@ class DeviceChain : public ui::View {
   void showPicked(const std::vector<std::string>& ids);  // these devices are picked
   std::vector<DevicePanel*> panels() const { return fPanels; }
   DevicePanel* panel(const std::string& id) const;
+  void toEnd() { scrollTo(-1e6f); }    // + Add effect in sight
   void reveal(const std::string& id);  // scrolls until the device is in the middle; "" = the start of the chain
   void showPanel(const std::string& id);  // scrolls until this device is in view, once per device
+  void follow(const std::string& id) { fFollow = id; }  // it is about to open: the row scrolls along, so that it opens as a whole
   void wake(double now) override;
   bool showTrackTabs = false;
   struct Spot { std::string id; bool inst; const View* v; bool note = false; };
@@ -781,6 +797,8 @@ class DeviceChain : public ui::View {
   void edge(int dir);  // held at the window's edge: the row scrolls on; onEdge after each step
   std::function<void()> onEdge;
   bool tick(double now) override;
+  // what stands in the gaps between the devices and hides the song behind it (window points): the places to add one, a group's band
+  void between(const std::function<void(const SkRect& win)>& f) const;
   View* front() const { return fFront; }  // before the first device, scrolls along (hidden while empty)
 
  private:
@@ -791,13 +809,14 @@ class DeviceChain : public ui::View {
   void keepInRange();  // in every layout: never scrolled past the end of the chain
   void scrollTo(float x);
   std::vector<std::string> fKinds;  // id/type of the devices on show
-  std::string fTrack, fNew, fReveal;  // fNew, fReveal wait for the layout
+  std::string fTrack, fNew, fReveal, fFollow;  // fNew, fReveal wait for the layout; fFollow until that device stands still
   bool fRevealOn = false, fShowOn = false;
   std::vector<DevicePanel*> fPanels;
   std::vector<Spot> fSpots;
   std::vector<ChainHead*> fHeads;
   std::vector<std::pair<std::string, View*>> fPlugCards;  // the slim cards of plug-ins that are not read yet
   std::vector<ChainPlus*> fGaps;  // the one before each spot (null = nothing goes there), then the one after the last
+  std::vector<ChainGap*> fSeams;  // the gaps where nothing can be added
   ChainPlus* fFirst = nullptr;
   AddSlot* fAdd = nullptr;
   const struct Sketch* fSketch = nullptr;

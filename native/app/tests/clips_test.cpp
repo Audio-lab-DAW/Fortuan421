@@ -615,6 +615,58 @@ int main(int argc, char** argv) {
     A->home();
     check(A->view().x0 == 0, "Home comes back to bar 1");
   }
+  {  // Ilja, 26 Dec 2026: empty space above the tracks, a lot with a few tracks, less as they fill the view
+    const ui::ArrView was = A->view();
+    std::vector<bool> hid;
+    for (auto& t : S->tracks) hid.push_back(t.hidden);
+    auto only = [&](int n) {  // the first n shown tracks
+      for (size_t t = 0; t < S->tracks.size(); ++t) S->tracks[t].hidden = hid[t] || (n-- <= 0);
+      A->rowsChanged();
+      A->view().y0 = 0; A->viewChanged();
+      settle(0.1);
+    };
+    const float h = A->timeline()->frame().height();
+    std::vector<float> room;
+    for (int n : {2, 4, 6}) {
+      only(n);
+      A->view().y0 = -50; A->viewChanged();
+      check(A->view().y0 == 0, "what places the view by itself stops at the first track");
+      A->scrollBy(0, -1e5f); settle(0.1);
+      room.push_back(-A->view().y0);
+      check(A->contentHeight() - A->view().y0 > 0 && A->rowTop(0) - A->view().y0 < h, "the tracks stay in view");
+      std::printf("     %d tracks, %.0f of %.0f points high: %.0f points above them\n", n, A->contentHeight(), h, room.back());
+      shot("above-" + std::to_string(n) + "-tracks");
+    }
+    check(room[0] > h * 0.4f && room[0] > room[1] && room[1] > room[2], "the fewer tracks, the more empty space above them");
+    only(2);
+    const SkRect tl = A->timeline()->winRect();
+    app.scroll({tl.left() + 300, tl.top() + 60, 0, 90, true});
+    settle(0.5);
+    const float at = A->view().y0;
+    check(at < -40, "the wheel moves the tracks down (" + std::to_string(at) + ")");
+    A->viewChanged();
+    check(A->view().y0 == at, "a redraw leaves them there");
+    const auto undo = S->history().undoSteps().size();
+    const float y = tl.top() + 20;
+    click({tl.left() + 300, y}); settle(0.1);
+    check(S->history().undoSteps().size() == undo && A->view().y0 == at, "a click above the tracks changes nothing");
+    ptr(PointerEvent::Down, {tl.left() + 300, y});
+    for (int i = 1; i <= 6; ++i) { ptr(PointerEvent::Move, {tl.left() + 300, y + i * 10}); frame(); }
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    ptr(PointerEvent::Up, {tl.left() + 300, y + 60});
+    settle(0.1);
+    check(std::fabs(at - A->view().y0 - 60) < 1.5f, "dragging the empty space above moves the tracks (" + std::to_string(at - A->view().y0) + " points)");
+    const float low = A->view().y0;
+    only(1000);
+    A->scrollBy(0, -1e5f); settle(0.1);
+    std::printf("     all tracks, %.0f of %.0f points high: %.0f points above them\n", A->contentHeight(), h, -A->view().y0);
+    check(low < 0 && A->contentHeight() > 2 * h && A->view().y0 == 0, "tracks well taller than the view stop at the first one");
+    for (size_t t = 0; t < S->tracks.size(); ++t) S->tracks[t].hidden = hid[t];
+    A->view() = was;
+    A->rowsChanged();
+    A->viewChanged();
+    settle(0.1);
+  }
   A->setMode(ui::ArrangeScreen::Mode::Live); settle(0.2);
   A->setMode(ui::ArrangeScreen::Mode::Arrangement); settle(0.2);
   check(A->view().x0 == 0, "a visit to Live leaves the view where it was");

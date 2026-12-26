@@ -23,6 +23,7 @@
 #include "core/ui/win_tab.h"
 #include "frame/frame.h"
 #include "mixer/mixer.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -106,6 +107,27 @@ struct Rig {
     SkPngEncoder::Encode(&f, part, {});
     if (k > 1) app->draw(surf->getCanvas(), W, H, 1, now, true);  // the app goes on at its own size
   }
+  // Only changed areas are painted again. Counts the pixels in r that differ from the same frame painted as a whole; `name`:
+  // a picture of what was on the screen.
+  int stale(SkRect r, const std::string& name) {
+    const SkIRect ir = r.roundOut();
+    SkBitmap was, is;
+    was.allocN32Pixels(ir.width(), ir.height());
+    is.allocN32Pixels(ir.width(), ir.height());
+    if (!surf->readPixels(was.pixmap(), ir.left(), ir.top())) return -1;
+    SkFILEWStream f((out + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, was.pixmap(), {});
+    win().invalidateAll();
+    app->draw(surf->getCanvas(), W, H, 1, now, true);
+    if (!surf->readPixels(is.pixmap(), ir.left(), ir.top())) return -1;
+    int n = 0;
+    for (int y = 0; y < ir.height(); ++y)
+      for (int x = 0; x < ir.width(); ++x) {
+        const SkColor a = was.getColor(x, y), b = is.getColor(x, y);
+        n += std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) > 12;
+      }
+    return n;
+  }
   void ptr(PointerEvent::Kind k, SkPoint p, int button = 0) {
     PointerEvent e;
     e.kind = k; e.x = p.x(); e.y = p.y(); e.button = button; e.clicks = 1;
@@ -163,7 +185,7 @@ int main(int argc, char** argv) {
   const auto skip = [](const std::string& id) {
     return id == "app.quit" || id.rfind("song.close", 0) == 0 ||
            id.rfind("file.quick", 0) == 0 ||  // renders the song with the test engine: no window
-           id == "ctl.learn" || id == "help.tutorial" || id.rfind("lm.", 0) == 0;  // modes that take every press: no windows
+           id == "ctl.learn" || id == "help.tutorial" || id == "help.menu" || id == "help.tour" || id.rfind("lm.", 0) == 0;  // modes that take every press: no windows
   };
   // First every command once, to find the ones that open a window. Many commands switch something on that stays (a
   // mode, a notice, a panel), so the windows are then checked in a fresh app that runs nothing else.
@@ -171,7 +193,7 @@ int main(int argc, char** argv) {
   if (all && !scan) {  // the windows known to have the pill (the list of --scan 1)
     only = "view.mixer,album.page,arr.build,arr.phrases,audio.splitStems,audio.voiceAi,browser.chords,capture.history,capture.window,clip.lineUp,clip.tempoFollow,"
            "chord.track,ctl.mappings,ctl.pushEditor,edit.undoHistory,file.bundle,file.export,file.exportStemsOnly,file.start,"
-           "fx.rackPanel,hdr.window,help.assistant,help.lessons,help.shortcuts,help.tour,help.whatsNew,inst.cortex.models,live.stage,midi.sync,"
+           "fx.rackPanel,hdr.window,help.assistant,help.lessons,help.shortcuts,help.whatsNew,inst.cortex.models,live.stage,midi.sync,"
            "mix.mfit,mix.routing,mix.snaps,mix.vca,mix.whereClipped,ni.clashes,ni.clipExplain,ni.drawArc,ni.freqMap,ni.gainStaging,"
            "ni.hpHints,ni.kickBass,ni.levelJourney,ni.mixCheck,ni.monoLoss,note.chance,note.expr,note.generate,note.quantizeWindow,"
            "osc.panel,plugins.list,project.new,project.songInfo,project.timeMachine,ref.panel,smp.panel,view.chordMemory,"
@@ -295,12 +317,20 @@ int main(int argc, char** argv) {
           for (View* v : r.win().layers()) if (v->movable && nameOf(v) == n) l = v;
         return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr;
       };
+      // both halves of it, the one above the window's line and the one inside, go and come
+      const auto left = [&](const char* when) {
+        const SkRect q = t->winRect();
+        const int px = r.stale(SkRect::MakeLTRB(q.left(), l->winRect().top() - ui::WinTab::kH, q.right(), l->winRect().top() + ui::WinTab::kHang), std::string("fade-") + when + "-" + file);
+        if (px) bad += " " + std::to_string(px) + " pixels of its place are wrong once it is " + when + ";";
+      };
       if (again()) away();
       t = again();
       if (t && t->shown01() > 0) bad += " it does not hide;";
+      else if (t) left("gone");
       if (t) comeNear();
       t = again();
       if (t && t->shown01() < 1) bad += " it does not come back;";
+      else if (t) left("back");
     }
     if (!r.win().hasLayer(l)) { check(false, who + "went away by itself"); continue; }
     t = ui::winTabOf(l);  // a window that built itself anew has a new pill

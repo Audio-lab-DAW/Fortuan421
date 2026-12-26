@@ -167,7 +167,8 @@ int main(int argc, char** argv) {
     return r;
   };
   auto say = [&](const std::vector<std::array<double, 4>>& n) { std::string s; for (auto& q : n) s += "(" + n2(q[0]) + " " + n2(q[1]) + " " + n2(q[2]) + " " + n2(q[3]) + ") "; return s; };
-  auto R = [&] { SkRect r = A->rangeRect(); r.offset(tw.left(), tw.top()); return r; };
+  auto R = [&] { SkRect r = box.at(); r.offset(tw.left(), tw.top()); return r; };          // the box with the handles
+  auto M = [&] { SkRect r = A->rangeRect(); r.offset(tw.left(), tw.top()); return r; };    // the whole marquee
   const std::string rowA = aid + "|", rowM = mid + "|", laneA = aid + "|" + ka, laneM = mid + "|" + km;
   auto around = [&](double a, double b, const std::string& top, const std::string& bottom) { A->setRange({O + a, O + b, top, bottom}); frame(); };
   A->focus();
@@ -179,7 +180,8 @@ int main(int argc, char** argv) {
   check(A->range.on() && about(A->range.a, O + 1, 1e-6) && about(A->range.b, O + 3, 1e-6), "the Marquee tool draws on the grid");
   settle(0.2);
   shot("marquee");
-  check(!box.tip()->hidden() && !box.tip()->open(), "its numbers stand under it, closed: " + box.tip()->text());
+  check(!box.tip()->hidden() && !box.tip()->length->focused(), "its numbers stand under it, the keyboard stays with the song: " + box.tip()->text());
+  check(box.shown(), "and its handles are there at once");
   A->setRange({});
   press(X(1), rowY(mt()) + 30);
   move(X(2), rowY(mt()) + 30); move(X(3), rowY(mt()) + 30);
@@ -221,10 +223,34 @@ int main(int argc, char** argv) {
   A->setTool(ui::ArrangeScreen::Tool::Pointer);
   fresh();
   around(0, 8, rowM, laneM);
-  check(!box.shown(), "over several rows a marquee is only a marquee");
+  check(!box.shown(), "one that was not drawn by hand has none yet");
   key1(Key::T, kPrimary);
   check(box.on() && box.shown() && S->trackIndex(mid) >= 0, "Cmd+T brings the handles");
   const size_t many = S->tracks.size();
+  // the Mac's menu bar takes Cmd+T before the app sees it: the same key, the same handles. A click on the entry makes a track
+  Command audio = Command::None;
+  for (const MenuItem& it : AppCore::menuItems(AppCore::menus())) if (const char* id = AppCore::menuCommand(it.cmd); id && std::string(id) == "track.newAudio") audio = it.cmd;
+  check(audio != Command::None, "New audio track is in the menu bar");
+  app.command(audio, true); frame();
+  check(!box.on() && S->tracks.size() == many, "Cmd+T by the menu bar: the handles go");
+  app.command(audio, true); frame();
+  check(box.on() && S->tracks.size() == many, "and come again, no track is made");
+  box.tip()->length->focus(); frame();
+  key1(Key::T, kPrimary);
+  check(!box.on() && S->tracks.size() == many, "the same while the numbers have the keyboard");
+  box.setOn(true);
+  A->focus();
+  app.command(audio); frame();
+  S = A->song();
+  check(S->tracks.size() == many + 1, "a click on the menu entry makes a track");
+  A->undo(); frame();
+  S = A->song();
+  key1(Key::A, kPrimary | kShift);
+  S = A->song();
+  check(S->tracks.size() == many + 1, "and so does its second key");
+  A->undo(); frame();
+  S = A->song();
+  fresh(); around(0, 8, rowM, laneM); box.setOn(true); frame();
   settle(0.2);
   shot("handles");
   size_t n = steps();
@@ -293,9 +319,11 @@ int main(int argc, char** argv) {
   check(t.size() == 5 && about(t[3][0], 10) && about(val(pm, 10), 0.6), "make room: what comes after moves along " + say(t));
   box.setRoom(false);
   fresh(); around(0, 4, rowM, laneM); box.setOn(true); frame();
-  drag(R().right(), R().centerY(), X(12), R().centerY(), 0, kShift | kAlt);
+  box.repeats = true;
+  drag(R().right(), R().centerY(), X(12), R().centerY());
+  box.repeats = false;
   t = tuneNow();
-  check(t.size() == 9 && about(t[3][0], 4) && about(t[6][0], 8) && t[3][2] == 60, "Shift+Option on a side: it repeats " + say(t));
+  check(t.size() == 9 && about(t[3][0], 4) && about(t[6][0], 8) && t[3][2] == 60, "a side that repeats " + say(t));
   // copy and change again
   fresh(); set(mt(), km, {{0, 0.2}, {16, 0.2}}); around(0, 2, rowM, laneM); box.setOn(true); frame();
   box.setStrength(0.5);
@@ -306,7 +334,7 @@ int main(int argc, char** argv) {
   // a recording
   fresh(); around(0, 4, rowA, rowA); box.setOn(true); frame();
   n = steps();
-  drag(X(1), R().bottom(), X(1), R().bottom() - R().height() * 0.5f);
+  drag(X(2), R().bottom(), X(2), R().bottom() - R().height() * 0.5f);
   { bool half = false; for (const song::Clip& c : S->tracks[(size_t)at()].clips) half = half || std::fabs(c.gain - 20 * std::log10(0.5)) < 0.7 || std::fabs(c.gain - 0.5) < 0.05;
     check(half && steps() == n + 1, "a recording gets softer as its box gets lower"); }
   while (steps() > n) A->undo();
@@ -315,17 +343,102 @@ int main(int argc, char** argv) {
   // the tooltip
   fresh(); around(0, 4, rowM, laneM);
   settle(0.1);
-  SkRect tip = box.tip()->winRect();
+  SkRect tip = box.tip()->length->winRect();
   move(tip.centerX(), tip.centerY()); settle(0.2);
-  check(box.tip()->open() && box.tip()->length->focused(), "under the pointer the numbers open and can be typed");
-  check(box.tip()->winRect().left() >= box.winRect().left(), "all of them are in sight, none under the headers");
-  shot("tip-open");
+  check(!box.tip()->length->focused(), "the pointer over the numbers does not take the keyboard");
+  check(box.tip()->winRect().left() >= box.winRect().left() && box.tip()->winRect().right() <= box.winRect().right(), "all of them are in sight, none under the headers");
+  n = steps();
+  drag(tip.centerX(), tip.centerY(), tip.centerX() + 50, tip.centerY());
+  check(about(A->range.b, O + 6, 1e-3) && steps() == n + 1 && !box.tip()->length->focused(), "a number pulled 50 points: 150 % " + box.tip()->text() + " " + n2(A->range.b - O) + " " + std::to_string(steps() - n) + " " + n2(box.shape().length()));
+  A->undo(); around(0, 4, rowM, laneM); settle(0.1);
+  tip = box.tip()->strength->winRect();
+  drag(tip.centerX(), tip.centerY(), tip.centerX() - 50, tip.centerY());
+  t = tuneNow();
+  check(about(t[0][3], 0.25) && about(box.shape().strength(), 0.5), "the other one: half as strong " + say(t));
+  A->undo(); around(0, 4, rowM, laneM); settle(0.1);
+  tip = box.tip()->length->winRect();
+  click(tip.centerX(), tip.centerY()); settle(0.1);
+  check(box.tip()->length->focused(), "a click: type");
+  shot("tip-typing");
   for (char c : {'5', '0'}) app.text({std::string(1, c)});
   key1(Key::Enter);
   t = tuneNow();
   check(about(A->range.b, O + 2, 1e-3) && about(t[1][0], 0.5), "50 typed: half as long " + n2(A->range.b - O) + " " + say(t));
-  move(X(12), rowY(mt()) + 20); settle(0.2);
-  check(!box.tip()->open(), "away from it they close");
+  check(!box.tip()->length->focused(), "and the keyboard is the song's again");
+  { SkRect b = box.tip()->back->winRect(); click(b.centerX(), b.centerY()); }
+  check(box.shape().back, "the picture buttons work: backwards");
+  A->undo(); frame();
+
+  // ================================================================ 26 Dec: the diamonds, the band's ends, one meaning per key
+  auto hands = [&](double a, double b, const std::string& top, const std::string& bottom) { fresh(); around(a, b, top, bottom); box.setOn(true); frame(); };
+  hands(0, 8, rowM, laneM);
+  settle(0.1);
+  shot("diamonds");
+  check(box.part({R().right() - tw.left(), R().top() - tw.top() + R().height() * 0.25f}) == ui::RangeBox::SlantR, "a green diamond on the side");
+  drag(R().right(), R().top() + R().height() * 0.25f, R().right(), R().top() + R().height() * 0.25f - h * 0.4f);
+  check(val(pm, 7.9) > val(pm, 0.1) + 0.1, "it slants, without a key " + n2(val(pm, 0.1)) + " " + n2(val(pm, 7.9)));
+  hands(0, 8, rowM, laneM);
+  drag(R().right(), R().top() + R().height() * 0.75f, R().right(), R().top() + R().height() * 0.75f - R().height() * 0.4f);
+  t = tuneNow();
+  check(t.size() == 5 && t[4][3] < 0.25 && t[0][3] > 0.45, "an orange one squeezes its end " + say(t));
+  hands(0, 8, rowM, laneM);
+  drag(R().right(), R().top() + R().height() * 0.75f, R().right(), R().top() + R().height() * 0.75f - R().height() * 0.25f, 0, kAlt);
+  t = tuneNow();
+  check(t.size() == 5 && about(t[0][3], 0.25, 0.04) && about(t[4][3], 0.25, 0.04), "with Option both ends " + say(t));
+  hands(0, 8, rowM, laneM);
+  drag(X(6), R().top(), X(7), R().top());
+  { t = tuneNow(); double hi = -9; for (auto& q : t) if (q[2] == 72) hi = q[0]; check(hi > 6.3, "the one on the top leans it " + say(t)); }
+  // the ends of the blue band
+  hands(0, 8, rowM, laneM);
+  n = steps();
+  drag(M().right() - 3, M().top() + 7, X(12) - 3, M().top() + 7);
+  check(about(A->range.b, O + 12, 1e-6) && steps() == n && tuneNow().size() == 5 && about(tuneNow()[3][0], 6), "an end of the blue band changes the marquee alone " + n2(A->range.b - O));
+  drag(M().right() - 3, M().top() + 7, X(10) - 3, M().top() + 7, 0, kAlt);
+  check(about(A->range.b, O + 10, 1e-6) && about(A->range.a, O + 2, 1e-6), "Option: both ends " + n2(A->range.a - O) + " " + n2(A->range.b - O));
+  drag(M().right() - 3, M().top() + 7, X(11.13) - 3, M().top() + 7, 0, kShift);
+  check(about(A->range.b, O + 11.13, 0.02) && about(A->range.a, O + 2, 1e-6), "Shift: off the grid");
+  box.setOn(false); around(0, 8, rowM, laneM);
+  drag(M().right(), M().centerY(), X(9.13), M().centerY(), 0, kShift);
+  check(about(A->range.b, O + 9.13, 0.02) && steps() == n, "without handles a side does the same with the same key " + n2(A->range.b - O));
+  // with handles: Shift is finer and off the grid on a side too
+  hands(0, 8, rowM, laneM);
+  drag(R().right(), R().centerY(), X(10), R().centerY(), 0, kShift);
+  check(about(A->range.b, O + 8.2, 0.02), "Shift on a side: finer " + n2(A->range.b - O));
+  // while it is pulled: where it was, and what the hand does
+  hands(0, 8, rowM, laneM);
+  press(R().right(), R().centerY());
+  for (int i = 1; i < 5; ++i) move(X(8 + i), R().centerY());
+  settle(0.1);
+  check(A->hintLine()->hint().find("stretch") != std::string::npos, "the line at the bottom says what the hand does: " + A->hintLine()->hint());
+  shot("pulling");
+  key1(Key::Escape);
+  release(X(12), R().centerY());
+  check(about(A->range.b, O + 8, 1e-6), "Escape puts it back");
+  // only around the tracks that have something in them
+  {
+    fresh();
+    int e = -1;  // a track above with nothing here
+    for (int i = std::min(at(), mt()) - 1; i >= 0 && e < 0; --i) if (!S->tracks[(size_t)i].hidden && !S->tracks[(size_t)i].bus) e = i;
+    if (e >= 0) {
+      around(0, 8, S->tracks[(size_t)e].id + "|", laneM);
+      box.setOn(true); frame();
+      const int first = std::min(at(), mt());
+      check(M().top() < R().top() - 25 && about(R().top(), rowY(first), 1.5), "the handles stand around the tracks with something in them " + n2(R().top()) + " " + n2(rowY(first)));
+      shot("filled");
+    }
+  }
+  // the key on selected clips
+  fresh();
+  A->select({midi}, false); frame();
+  key1(Key::T, kPrimary);
+  check(box.on() && box.shown() && about(A->range.a, O, 1e-6) && about(A->range.b, O + 16, 1e-6) && A->range.top == rowM && A->selected().empty() && S->tracks.size() == many, "Cmd+T on a selected clip: the handles stand around it");
+  shot("around-clip");
+  A->setRange({});
+  key1(Key::T, kPrimary);
+  S = A->song();
+  check(S->tracks.size() == many + 1, "with nothing drawn and nothing selected it is a new audio track");
+  A->undo(); frame();
+  S = A->song();
 
   // ================================================================ the Lasso
   fresh();

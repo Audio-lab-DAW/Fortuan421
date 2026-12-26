@@ -41,7 +41,7 @@ const BarLine kBar[] = {
     fixed("Start Screen…", Command::StartScreen, Key::N),
     fixed("Open…", Command::OpenFile, Key::O),
     item("Open a Backup…", "project.openBackup"),
-    fixed("Bring Back an Unsaved Song…", Command::BringBack),
+    fixed("Unsaved Songs…", Command::BringBack),
     item("Close Song", "project.close"),
     line(),
     fixed("Save", Command::Save, Key::S),
@@ -597,7 +597,7 @@ const BarLine kBar[] = {
     line(),
     sub("Customise"),
     item("Customise the Buttons…", "view.controls"),
-    item("Move the Buttons", "view.moveButtons"),
+    item("Customise Transport Bar", "view.moveButtons"),
     item("Bring All Buttons Back", "view.controlsReset"),
     line(),
     item("Save My Customisations as One File", "customise.save"),
@@ -635,11 +635,11 @@ const BarLine kBar[] = {
 
     // ---------------------------------------------------------------- Help: learning, the performance test, repairs
     menu("Help"),
+    item("Tutorials…", "help.lessons"),
+    item("Look Around", "help.tour"),
+    item("Point at Things", "help.tutorial"),
     item("Tips…", "help.tips"),
-    item("Lessons…", "help.lessons"),
     item("Learn the Push…", "push.learn"),
-    item("Guided Tour", "help.tour"),
-    item("Tutorial Mode", "help.tutorial"),
     item("Assistant", "help.assistant"),
     line(),
     item("Key Sheet (Every Shortcut at a Glance)", "help.keySheet"),
@@ -769,7 +769,7 @@ const char* AppCore::menuCommand(Command c) {
 bool AppCore::menuChecked(Command c) const {
   const char* id = menuCommand(c);
   const frame::CommandDef* d = id ? fFrame->cmds.find(id) : nullptr;
-  return d && d->checked && d->checked();
+  return d && (d->checked ? d->checked() : fFrame->cmds.isOpen(id));
 }
 
 std::vector<Menu> AppCore::menus() {

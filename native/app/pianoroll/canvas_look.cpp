@@ -8,6 +8,7 @@
 #include <map>
 
 #include "arrange/arrange.h"
+#include "core/ui/materials.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
@@ -314,7 +315,7 @@ void PrCanvas::drawNotes(SkCanvas* c, const Ctx& x, float gb, bool bright) {
 // =====================================================================================================================
 // the key column
 
-void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
+void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb, Lit& lit) {
   const Theme& th = x.th;
   const unsigned mask = fR->keyMask();
   const bool keyed = mask != 0xFFF, pic = fR->inClip, light = !pic && th.light;
@@ -355,11 +356,13 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb) {
   {  // Fold, at the top left over the keys as in Live
     const SkRect f = foldCorner();
     c->drawRoundRect(f, 5, 5, fillP(fR->foldOn() ? th.accentFill : withAlpha(ink, 0.08f)));
+    lit.edge(f, 5, fR->foldOn());
     say(c, x, "Fold", f.centerX() - widthOf(x, "Fold", 10, 600) / 2, f.centerY() + 3.6f, 10, 600, fR->foldOn() ? th.onAccent : withAlpha(ink, 0.8f));
   }
   if (const SkRect b = waveBtn(); !b.isEmpty()) {
     const bool on = fR->waveMode != 0;
     c->drawRoundRect(b, 5, 5, fillP(on ? th.accentFill : withAlpha(ink, 0.08f)));
+    lit.edge(b, 5, on);
     static constexpr float H[] = {1, 3, 5, 2.4f, 4, 1.6f, 3.4f, 1.2f};
     SkPaint p = lineP(on ? th.onAccent : withAlpha(ink, 0.8f), 1.2f);
     p.setAntiAlias(true);
@@ -408,7 +411,7 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
       if (gx < KEYW - 1) return;
       const float share = loopShare(L, beat + off);
       if (!L.has || std::fabs(beat + off - L.a) > 1e-6) c->drawLine(gx, RUL0 + 1, gx, LOOPB - 1, lineP(withAlpha(bars, 0.16f * share)));
-      say(c, x, std::to_string(n), gx + loopLabelAt(L, fGlow, beat + off, 5), LOOPB - 4, 10, 500, withAlpha(num, share));
+      utf8::draw(c, std::to_string(n), gx + loopLabelAt(L, fGlow, beat + off, 5), LOOPB - 4, x.text.inter(500, 10), loopNumber(L, beat + off, withAlpha(num, share), RUL0, LOOPB - RUL0 - 1, beatAt(0) + off, ppb));
     };
     if (pic) {  // in a clip the bars count from its start; a clip that starts inside a bar counts from there
       const song::SigMap::Pos first = sigs.pos(std::max(0.0, start) + 1e-6);

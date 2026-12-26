@@ -1,5 +1,6 @@
 // Fortuan Native: the macro device (macros.h).
 #include "devices/macros.h"
+#include "core/ui/materials.h"
 #include "core/ui/flat.h"
 #include "core/safe_text.h"
 
@@ -17,6 +18,7 @@
 
 namespace fn::dev {
 using namespace fn::ui;
+constexpr SkColor kLearning = 0xffe5484d;  // the link button while a macro learns
 using fm::Value;
 
 namespace {
@@ -406,6 +408,17 @@ void MacroPanel::paint(SkCanvas* c, const Ctx& x) {
   c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fill(cardBody(0xff15171d)));
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), stroke(cardEdge(withAlpha(SK_ColorWHITE, 0.1f)), 1));
   const SkColor ink = flatPage(0xffe6e8ee);
+  Lit light(this, c, x);
+  if (!fClosed) {
+    if (fEdit) light.lamp(rect({Design}), x.th.onTop);
+    for (int i = 0; i < (int)fItems.size(); ++i) {
+      const It& t = fItems[(size_t)i];
+      if (t.kind == "label") continue;
+      if (fLearn == t.id) light.lamp(rect({Link, i}), kLearning);
+      if (pad(t) && t.v > .5) light.lamp(rect({Body, i}), t.col);
+    }
+  }
+  light.ready();
   if (fClosed) {
     chevron(c, SkRect::MakeXYWH(5, 6, 20, 18), true, hovered() ? SK_ColorWHITE : flatPage(0xffa9adba));
     sideways(c, x, "Macros \xC2\xB7 " + std::to_string(fItems.size()), SkRect::MakeLTRB(0, 28, b.right(), b.bottom() - 8));
@@ -417,14 +430,14 @@ void MacroPanel::paint(SkCanvas* c, const Ctx& x) {
     static const char* names[] = {"Dial", "Hor", "Vert", "XY", "Btn", "Text"};
     for (int i = 0; i < 6; ++i) {
       const SkRect r = rect({Add, i});
-      flatFace(c, x.th, r, {false, fHot == Hit{Add, i}, false, false, false, 0, 4});
+      light.button(r, {false, fHot == Hit{Add, i}, false, false, false, 0, 4});
       word(c, x, names[i], r, 10.5f, ink, false, true);
     }
   }
   const SkRect d = rect({Design}), rm = rect({Remove});
-  flatFace(c, x.th, d, {fEdit, fHot.part == Design, false, false, false, 0, 4});
+  light.button(d, {fEdit, fHot.part == Design, false, false, false, 0, 4});
   word(c, x, fEdit ? "Done" : "Design", d, 11, ink, false, true);
-  flatFace(c, x.th, rm, {false, fHot.part == Remove, false, false, false, 0, 4});
+  light.button(rm, {false, fHot.part == Remove, false, false, false, 0, 4});
   const SkPaint q = stroke(flatPage(0xffa9adba), 1.4f);
   c->drawLine(rm.centerX() - 3.5f, rm.centerY() - 3.5f, rm.centerX() + 3.5f, rm.centerY() + 3.5f, q);
   c->drawLine(rm.centerX() + 3.5f, rm.centerY() - 3.5f, rm.centerX() - 3.5f, rm.centerY() + 3.5f, q);
@@ -434,10 +447,10 @@ void MacroPanel::paint(SkCanvas* c, const Ctx& x) {
     for (int i = 0; i <= cols(); ++i) c->drawLine(kLeft + i * kCellW - 2, kTop, kLeft + i * kCellW - 2, bot, g);
     for (int i = 0; i <= kRows; ++i) c->drawLine(kLeft, kTop + i * kRowH - 2, r, kTop + i * kRowH - 2, g);
   }
-  for (int i = 0; i < (int)fItems.size(); ++i) paintItem(c, x, i);
+  for (int i = 0; i < (int)fItems.size(); ++i) paintItem(c, x, i, light);
 }
 
-void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
+void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i, Lit& light) {
   const It& t = fItems[(size_t)i];
   const SkRect r = cell(t);
   const SkColor ink = flatPage(0xffd9dce6);
@@ -457,7 +470,7 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
     word(c, x, t.name, nm, 10.5f, ink, false, false);
     const SkRect ln = rect({Link, i});
     const bool on = fLearn == t.id;
-    if (on) c->drawRRect(cornered(ln, 3), fill(0xffe5484d));
+    if (on) { c->drawRRect(cornered(ln, 3), fill(kLearning)); light.edge(ln, ctlCorner(3), true); }
     const SkPaint lp = stroke(on ? SK_ColorWHITE : fHot == Hit{Link, i} ? SK_ColorWHITE : flatPage(0xff8d92a3), 1.3f);
     c->save();
     c->rotate(-45, ln.centerX(), ln.centerY());
@@ -466,8 +479,8 @@ void MacroPanel::paintItem(SkCanvas* c, const Ctx& x, int i) {
     c->restore();
     const SkRect b = rect({Body, i});
     const bool lit = t.v > .5;
-    if (t.kind == "btn" || (t.tog && (t.kind == "hs" || t.kind == "vs"))) {
-      flatFace(c, x.th, b, {lit, fHot == Hit{Body, i}, false, false, lit, t.col, 5});
+    if (pad(t)) {
+      light.button(b, {lit, fHot == Hit{Body, i}, false, false, lit, t.col, 5});
       word(c, x, lit ? "On" : "Off", b, 10.5f, lit ? flatPage(0xff111111) : flatPage(0xffa9adba), true, true);
     } else if (t.kind == "dial") {
       const float R = std::min(b.width(), b.height()) / 2 - 2;

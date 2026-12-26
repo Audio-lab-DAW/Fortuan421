@@ -106,7 +106,8 @@ class Lit {
   void ready();
   void halo(const SkRect& area, float strength = 1);  // the glow around the view's own lamps; strength < 1 = a quieter place (the Mixer)
   void button(const SkRect& r, Face f);
-  void edge(const SkRect& r, float radius);    // the light on a raised control's edge
+  // the light on a raised control's edge; on = its face is lit itself (its own light drowns most of what falls on it)
+  void edge(const SkRect& r, float radius, bool on = false);
   void screen(const SkRect& r, float radius);  // the light on a sunk-in box's walls
   static constexpr float kHalo = 20;           // the room around a lamp that is drawn again with it, points (the glow reached this far)
   // The strengths, each times LightEngine::power (Ilja, 22 Dec 2026). The glow was .88 of the lamp's colour at the button's edge: 80% weaker = .176.
@@ -117,6 +118,11 @@ class Lit {
   static constexpr float kGlow = 0, kCast = 0.8f, kScreen = 0.6f, kOnFace = 0.35f;
   static constexpr float kEdge = 1;  // the lit line on an edge: one point wide, sharp on both sides (Ilja, 24 Dec 2026: "only light up the edges", no fade)
   static int stale;  // tests: buttons drawn off while named a lamp (a glow that would stay behind); must stay 0
+  // tests: buttons drawn on that were not named a lamp, so they shine on nothing (Ilja, 26 Dec 2026: "make sure no buttons
+  // are missed"); must stay 0. darkLog: the first of them, as "view class @ left,top" (set darkKeep to collect them)
+  static int dark;
+  static bool darkKeep;
+  static std::vector<std::string> darkLog;
 
  private:
   void draw(const SkRect& r, float radius, int mode, float reflects);
@@ -154,6 +160,7 @@ class MeterPass {
   std::vector<Item> fQ;
   std::vector<SkPoint> fPos;
   std::vector<SkColor> fCol;
+  std::vector<size_t> fLines;
 };
 
 // How often the Mixer's levels and pictures move (Ilja, 23 Dec 2026: as fast as the screen shows frames, unless set lower in
@@ -192,12 +199,16 @@ class MeterView : public View {
   size_t clouds() const { return fClouds.size(); }  // tests: pictures on screen now
   float shownLevel(int ch = 0) const { return fShown[ch]; }
   float peak(int ch = 0) const { return fPeak[ch]; }
+  void setPeaksForTest(float l, float r) { fPeak[0] = l; fPeak[1] = r; }  // tests: only the two lines
   void paint(SkCanvas* c, const Ctx& x) override;
   void wake(double now) override;
   void stilled() override { fWaking = false; }
   bool hitSelf(SkPoint) const override { return false; }
   // what the pass draws, in local points (the pass maps it with the paint's matrix)
-  void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
+  // lines = which of them are thin lines (the peaks): the pass gives every one the same whole number of device pixels
+  void quads(const Theme& th, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot, std::vector<size_t>* lines = nullptr) const;
+  bool evenSides() const { return fKind == StereoBar && fSegOn <= 0; }  // left and right get the same whole width
+  float given(int ch = 0) const { return fPend[ch]; }                   // the level last set
   // the Mixer's fader designs: one bar's width (0 = both fill the view), segments (lit / gap height, 0 = a plain bar),
   // and how the level colours the bar: a gradient, stepped zones, or all of it in the colour of the level now
   enum Tint { Gradient, Steps, Whole, Column };
@@ -215,12 +226,22 @@ class MeterView : public View {
   static float fall;     // how fast a level falls back, of the meter's height a second (0 = at once)
   static bool holdPeaks;  // the thin line at the highest level
   static double rate;  // meter frames per second (30)
+  // The song stands and its sound is ending: what falls or fades now moves twice as often. While it plays the playhead
+  // carries the eye and the levels jump anyway; after Stop their fall is all that moves, and 30 steps a second show.
+  static bool settling;
+  static double rateNow() { return settling && rate >= 30 ? std::max(rate, 60.0) : rate; }
+  static double gapNow() { return 1 / (settling && rate >= 30 ? 60.0 : 30.0) - 0.002; }  // for what has a clock of its own
   bool mixer = false;  // one of the Mixer's: it moves MixerRate::hz times a second, not `rate`
   bool across = false;  // Column lying down: silence at the left, loud at the right
+  // The tracks' levels (Ilja, 26 Dec 2026): in place of the two peak lines one small arrow left of the level, at the louder side
+  bool arrow = false;
+  bool over() const { return fOver; }  // it went over 0 dB: a red mark at the top, until it is taken away
+  void setOver(bool on) { if (on != fOver) { fOver = on; invalidate(); } }
+  static constexpr float kArrowW = 3.25f, kArrowH = 5, kArrowGap = 1.5f, kOverH = 3;
   bool bare = false;   // no ground of its own behind the level: what it stands on draws it
 
  private:
-  void column(const Theme& th, const SkRect& b, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot) const;
+  void column(const Theme& th, const SkRect& b, std::vector<SkRect>& r, std::vector<SkColor>& top, std::vector<SkColor>& bot, std::vector<size_t>* lines) const;
   void take(double now);
   Kind fKind;
   float fBar = 0, fSegOn = 0, fSegGap = 0;
@@ -233,10 +254,11 @@ class MeterView : public View {
   float fSpan[kSpan] = {}, fLo = 1, fHi = 0;
   int fSpanN = 0;
   double fSpanAt = -1;                     // the quarter second the newest entry is for
+  static constexpr double kPeakHold = 1.2;  // seconds a peak line stands before it comes down
   double fPeakT[2] = {0, 0};
   std::vector<SkPoint> fPendScope;
   std::deque<std::vector<SkPoint>> fClouds;  // the newest first
-  bool fHasPend = false, fWaking = false;
+  bool fHasPend = false, fWaking = false, fOver = false;
   double fLast = -1;  // the slot it last moved in; for one of the Mixer's, the time
 };
 

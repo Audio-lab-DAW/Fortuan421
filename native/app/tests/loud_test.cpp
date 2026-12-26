@@ -163,7 +163,7 @@ double drawMs(Rig& r, int n) {  // median of n playing frames
   for (double m : ms) sum += m;
   return sum / n;
 }
-// the Visualizer: from the Map's right-click menu, its pictures, places, sizes, settings, silence
+// the Visualizer's window: from the Map's right-click menu, its pictures, size, settings, silence
 void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   ui::Visualizer& V = A->viz;
   auto& P = r.app->frame().prefs;
@@ -174,21 +174,22 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
     if (e) r.press(mid(e));
     r.frames(10);
   };
-  const float body0 = A->timeline()->winRect().height(), wide0 = A->timeline()->winRect().width();
+  const SkRect body0 = A->timeline()->winRect();
   check(!V.panel() && A->engine().spectrumIds.empty(), "the Visualizer is off, and nothing is measured for it");
   const SkRect map = A->overview()->winRect();
   const SkPoint onMap{map.left() + 12, map.centerY()};
   const double before = drawMs(r, 120);
   r.press(onMap, 1);
   r.png(out + "/viz-map-menu.png");
-  pick("Visualizer");
-  check(V.panel() && V.state().dock == "bottom" && P.flag("layout.viz"), "a right-click on the Map switches it on, at the bottom");
+  pick("Visualizer window");
+  check(V.panel() && P.flag("layout.viz"), "a right-click on the Map opens its window");
   if (!V.panel()) return;
   check(A->engine().spectrumIds == "@master", "only the master is measured");
-  check(std::fabs(A->timeline()->winRect().height() - body0 + 190) < 2, "190 high, the arrangement makes room");
+  SkRect w0 = V.panel()->winRect();
+  check(A->timeline()->winRect() == body0 && w0.width() == 560 && w0.height() == 300, "560 x 300, and nothing beside it moves");
   r.frames(300);
   check(V.sgN > 100 && V.live && V.colRate > 60 && V.colRate < 120, "its pictures run (" + std::to_string((int)V.colRate) + " columns a second)");
-  r.png(out + "/viz-bottom.png");
+  r.png(out + "/viz-window.png");
   const uint64_t f0 = V.panel()->frames;
   const double with = drawMs(r, 120);
   std::printf("     a frame while playing: %.2f ms, with the Visualizer %.2f ms, its picture drawn %d times in 2 s\n", before, with, int(V.panel()->frames - f0));
@@ -203,42 +204,21 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   bool apart = true;
   for (const char* m : {"All", "Spectrogram", "Spectrum", "Waveform", "Levels"}) {
     const SkRect b = find(V.panel(), m)->winRect();
-    apart &= b.left() >= edge - 1 && b.width() > 40;
+    apart &= b.left() >= edge - 1 && b.width() > 20;
     edge = b.right();
   }
   check(apart, "the five buttons stand side by side");
   r.press(mid(find(V.panel(), "All")));
-  SkRect w0 = V.panel()->winRect();
-  r.drag({w0.centerX(), w0.top() + 2}, {w0.centerX(), w0.top() - 78});
-  check(std::fabs(V.panel()->winRect().height() - 270) < 2, "its edge makes it higher");
-  r.frames(60);
-  r.png(out + "/viz-high.png");
   // its own right-click menu: the pictures
   w0 = V.panel()->winRect();
   r.press({w0.left() + 200, w0.top() + 100}, 1);
   r.png(out + "/viz-menu.png");
-  pick("Max hold");
-  check(!V.state().hold, "Max hold off");
+  pick("Peak hold");
+  check(!V.state().hold, "Peak hold off");
   V.set([](ui::VizState& s) { s.map = "magma"; s.range = 60; s.hold = true; });
   r.frames(30);
   r.png(out + "/viz-magma.png");
-  // the other places, from its title row, the menu and the settings
-  r.press(mid(find(V.panel(), "Bottom \u25be")));
-  pick("Top");
-  check(V.state().dock == "top" && V.panel()->winRect().top() < A->timeline()->winRect().top(), "at the top, above the tracks");
-  r.frames(60);
-  r.png(out + "/viz-top.png");
-  P.set("layout.vizDock", frame::Json(std::string("right")));
-  r.frames(60);
-  check(V.panel()->winRect().left() >= A->timeline()->winRect().right() - 1 && std::fabs(A->timeline()->winRect().width() - wide0 + 300) < 2, "the setting puts it on the right, 300 wide");
-  r.png(out + "/viz-right.png");
-  r.press({w0.left() + 60, A->overview()->winRect().centerY()}, 1);
-  if (A->window()->topLayer() && find(A->window()->topLayer(), "In its own window")) pick("In its own window");
-  else { V.setDock("float"); r.frames(10); }
-  r.frames(60);
   w0 = V.panel()->winRect();
-  check(V.state().dock == "float" && w0.width() == 560 && w0.height() == 300, "in its own window, 560 x 300");
-  r.png(out + "/viz-window.png");
   check(find(V.panel(), "Close")->winRect().right() <= w0.right() - 4, "with its cross inside");
   r.drag({w0.left() + 200, w0.top() + 100}, {w0.left() + 300, w0.top() + 160});
   check(std::fabs(V.panel()->winRect().left() - w0.left() - 100) < 2, "the window moves by its background");
@@ -251,18 +231,7 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   check(!V.panel() && !P.flag("layout.viz") && A->engine().spectrumIds.empty(), "the cross hides it, and the engine stops reporting");
   P.set("layout.viz", frame::Json(true));
   r.frames(10);
-  check(V.panel() && V.state().dock == "float" && std::fabs(V.panel()->winRect().left() - w0.left()) < 2, "the setting shows it again, where it was");
-  V.setDock("left");
-  r.frames(60);
-  check(V.panel()->winRect().right() <= A->timeline()->winRect().left() + 1, "on the left");
-  V.show(false);
-  r.frames(120);
-  P.set("layout.vizDock", frame::Json(std::string("top")));  // Settings > Layout, while it is hidden
-  r.frames(10);
-  check(!V.panel() && !P.flag("layout.viz"), "choosing its place does not open it");
-  V.show(true);
-  r.frames(60);
-  check(V.panel() && V.state().dock == "top" && P.text("layout.vizDock") == "top", "the next time it opens there");
+  check(V.panel() && std::fabs(V.panel()->winRect().left() - w0.left()) < 2, "the setting shows it again, where it was");
   V.show(false);
   r.frames(120);
 }
@@ -562,7 +531,7 @@ int main(int argc, char** argv) {
   visual(r, A, out);
   analyser(r, A, out);
   orbits(r, A, out);
-  A->viz.setDock("left");
+  A->viz.show(true);
   r.frames(10);
   // at rest nothing is drawn
   A->stop();
@@ -579,7 +548,7 @@ int main(int argc, char** argv) {
   q.frames(5);
   ui::AnalyserView* kept = q.app->arrangement()->analysers.view("main");
   check(kept && kept->compact(), "the pinned analyser opens again at the next start");
-  check(q.app->arrangement()->viz.panel() && q.app->arrangement()->viz.state().dock == "left" && q.app->arrangement()->viz.state().map == "magma", "the Visualizer is back where it was at the next start, with its pictures");
+  check(q.app->arrangement()->viz.panel() && q.app->arrangement()->viz.state().map == "magma", "the Visualizer is back at the next start, with its pictures");
   check(!q.app->arrangement()->orbit()->hidden() && q.app->arrangement()->orbit()->corner() == "bl", "the tempo orbit is back in its corner at the next start");
   check(std::string(q.app->arrangement()->loud.target().id) == "club", "the target is kept for the next start");
   q.app.reset();

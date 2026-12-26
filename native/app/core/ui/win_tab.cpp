@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "core/safe_text.h"
+#include "core/ui/gear_sign.h"
 #include "core/ui/label_text.h"
 #include "core/ui/materials.h"
 #include "include/core/SkCanvas.h"
@@ -55,7 +56,11 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     const bool word = fKind == Tool && !fT.icon && !fT.square && !fT.lamp;  // while on, a word has a line under it, a sign a filled square
     if (fOn) ink = word ? bright : th.onAccent;
     const SkRect h = b.makeInset(1, 0);
-    if (fOn && !word) patch(c, h, fT.lamp && !th.flat ? fT.lamp : th.accentFill);
+    const SkColor face = fT.lamp && !th.flat ? fT.lamp : th.accentFill;
+    Lit lit(this, c, x);
+    if (fOn && !word) lit.lamp(h, face);
+    lit.ready();
+    if (fOn && !word) { patch(c, h, face); lit.edge(h, ctlCorner(3), true); }  // off it is a sign without a box: nothing to catch light
     if (hovered()) patch(c, h, withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f));
     const float mx = b.centerX(), my = b.centerY(), s = .75f;
     if (fKind == Tool && fT.square) {  // only an arrow: down = it opens something under the title, up = it is open
@@ -96,19 +101,7 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
       c->drawLine(mx + r, my - r, mx - r, my + r, p);
       return;
     }
-    SkPathBuilder g;  // eight teeth
-    const float turn = hovered() ? 22.5f : 0;
-    for (int i = 0; i < 8; ++i)
-      for (int k = 0; k < 4; ++k) {
-        static const float da[4] = {-14, -9, 9, 14}, rr[4] = {4.9f, 6.6f, 6.6f, 4.9f};
-        const float a = (i * 45 + da[k] + turn) * SK_FloatPI / 180;
-        const SkPoint q{mx + s * rr[k] * std::cos(a), my + s * rr[k] * std::sin(a)};
-        if (i == 0 && k == 0) g.moveTo(q); else g.lineTo(q);
-      }
-    g.close();
-    g.addCircle(mx, my, 2.1f * s);
-    g.setFillType(SkPathFillType::kEvenOdd);
-    c->drawPath(g.detach(), solid(ink));
+    c->drawPath(gearSign(mx, my, 6.6f * s, hovered() ? 22.5f : 0), solid(ink));
   }
 
  private:

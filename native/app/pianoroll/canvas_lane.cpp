@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "core/ui/materials.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
 #include "pianoroll/feel.h"
@@ -144,7 +145,7 @@ static void chevron(SkCanvas* c, float cx, float cy, float d, SkColor ink) {
   c->drawPath(v, picStroke(ink, 1.2f));
 }
 
-void PrCanvas::drawLaneNames(SkCanvas* c, const Ctx& x) {
+void PrCanvas::drawLaneNames(SkCanvas* c, const Ctx& x, Lit& lit) {
   const Theme& th = x.th;
   const bool light = !fR->inClip && th.light;
   const SkColor ink = light ? th.lab : pageC(0xffb9c0d0);
@@ -163,7 +164,10 @@ void PrCanvas::drawLaneNames(SkCanvas* c, const Ctx& x) {
     float fs = std::min(9.5f, n.r.height() - 3);
     SkFont f = x.text.inter(600, fs);
     if (const float w = utf8::width(f, s), room = n.r.width() - 3 - (on || more ? 11 : 2); w > room) f = x.text.inter(600, fs *= room / w);
-    if (on) c->drawRoundRect(n.r, std::min(th.radius + 1, 4.f), std::min(th.radius + 1, 4.f), fillP(th.accentFill));
+    if (const float rad = std::min(th.radius + 1, 4.f); on) {
+      c->drawRoundRect(n.r, rad, rad, fillP(th.accentFill));
+      lit.edge(n.r, rad, true);
+    }
     const SkColor k = on ? th.onAccent : ink;
     utf8::draw(c, s, n.r.left() + 3, n.r.centerY() + fs * 0.36f, f, fillP(k));
     if (on || more) chevron(c, n.r.right() - 6, n.r.centerY(), 1.4f, withAlpha(k, 0.8f));

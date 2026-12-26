@@ -10,6 +10,8 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <memory>
+#include <random>
 #include <set>
 #include <string>
 
@@ -26,6 +28,7 @@
 #include "frame/windows_more.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
+#include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -56,13 +59,31 @@ struct TestHost : Host {
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
   void toggleFullScreen() override {}
   void minimize() override {}
-  void quit() override {}
+  int quits = 0;
+  void quit() override { ++quits; }
+  std::vector<std::string> saveTo;  // what the save dialogs answer, one after the other; "" = cancelled
+  int saveAsked = 0;
+  void saveFileDialog(const std::string&, std::function<void(std::string)> done) override {
+    ++saveAsked;
+    std::string p;
+    if (!saveTo.empty()) { p = saveTo.front(); saveTo.erase(saveTo.begin()); }
+    done(p);
+  }
+  bool trashWorks = true;
+  bool moveToTrash(const std::string& p) override {
+    std::error_code ec;
+    fs::create_directories(dir + "/Trash");
+    if (trashWorks) fs::rename(p, dir + "/Trash/" + fs::path(p).filename().string(), ec);
+    return trashWorks && !ec;
+  }
   std::string settingsDir() override { return dir; }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "CPU raster"; }
   double hz = 60;
   double displayHz() override { return hz; }
 };
+
+constexpr auto Keep = AppCore::Close::Keep;
 
 struct Rig {
   TestHost host;
@@ -365,14 +386,14 @@ void testApplied(const std::string& out) {
     Rig r2(dir2, out);
     AppCore& b = *r2.app;
     b.openSong(song);
-    b.frame().prefs.set("general.confirmClose", Json(false));
+    b.frame().prefs.set("project.askSave", Json(false));
     b.arrangement()->song()->setBpm(133);
     check(b.closeAsked(), "Ask before closing off: quits without a question");
     check(!b.frame().session.extra.get("kept").empty(), "Ask before closing off: the unsaved changes are kept for the next start");
   }
 }
 
-// quitting never asks: what was open comes back as it was, a never-saved song too (Ilja, 14 Dec 2026)
+// a log-off (as an update or a crash) asks nothing: what was open comes back as it was, a never-saved song too (Ilja, 14 Dec 2026)
 void testComesBack(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "back").string();
   fs::remove_all(dir);
@@ -395,7 +416,7 @@ void testComesBack(const std::string& out) {
     A->locate(12);
     A->view().ppb = 31;
     A->view().x0 = 5;
-    check(r.app->closeAsked() && !r.asks(), "Quit with a never-saved song: nothing is asked");
+    check(r.app->closeAsked(true) && !r.asks(), "Log-off with a never-saved song: nothing is asked");
     check(count() == 1, "It is kept");
     r.fr().shutdown();
   }
@@ -410,10 +431,10 @@ void testComesBack(const std::string& out) {
     check(s->bpm == 133 && s->name == "Untitled" && s->path.empty() && s->dirty(), "Next start: the never-saved song is back, still unsaved");
     check(s->findClip(clip, ti, ci) && !s->wavPath(s->tracks[ti].clips[ci].buf).empty(), "Its recording too");
     check(A->cursor() == 12 && std::fabs(A->view().ppb - 31) < 1e-6 && A->view().x0 == 5, "And the play position, zoom and scroll");
-    check(r.app->closeAsked() && count() == 1, "Quit again without a change: still one kept file");
+    check(r.app->closeAsked(true) && count() == 1, "Quit again without a change: still one kept file");
     check(s->save(file, err) && count() == 0, "Saved: the kept file goes " + err);
     s->setBpm(141);
-    check(r.app->closeAsked() && count() == 1, "Quit with changes to a saved song");
+    check(r.app->closeAsked(true) && count() == 1, "Quit with changes to a saved song");
     r.fr().shutdown();
   }
   {
@@ -425,21 +446,21 @@ void testComesBack(const std::string& out) {
     // ✕ on the tabs: two songs of the same name, both kept
     r.fr().newProject({"", "Empty", "", 120});
     check(A->song()->path.empty() && count() == 1 && r.app->tabCount() == 2, "New: a tab of its own, the open song waits in the other");
-    r.app->closeTab(0);
-    check(r.app->tabCount() == 1 && A->song()->path.empty() && count() == 1 && !r.asks(), "✕: the song is kept, nothing is asked");
+    r.app->closeTab(0, Keep);
+    check(r.app->tabCount() == 1 && A->song()->path.empty() && count() == 1 && !r.asks(), "Closed without the question: the song is kept");
     A->song()->setBpm(90);
     r.fr().newProject({"", "Empty", "", 120});
     A->song()->setBpm(91);
     r.fr().newProject({"", "Empty", "", 120});
-    r.app->closeTab(1);
-    r.app->closeTab(0);
+    r.app->closeTab(1, Keep);
+    r.app->closeTab(0, Keep);
     check(count() == 3, "Two songs called Untitled do not write over each other (" + std::to_string(count()) + ")");
     r.fr().cmds.run("project.openAutosave");
     r.settle(0.2);
     r.shot("bring-back");
     check(r.layers() >= 1, "Bring back an unsaved song: a list");
     r.closeAll();
-    check(r.app->closeAsked(), "Quit on an untouched new song");
+    check(r.app->closeAsked(true), "Quit on an untouched new song");
     r.fr().shutdown();
   }
   {
@@ -458,8 +479,8 @@ void testComesBack(const std::string& out) {
     fs::remove_all(dir + "/autosave");
     std::ofstream(dir + "/autosave", std::ios::binary) << "a file where the folder should be";
     A->song()->setBpm(78);
-    check(!r.app->closeTab(0) && A->song()->bpm == 78, "The kept copy cannot be written: the song stays open");
-    check(!r.app->closeAsked() && r.app->closeAsked(), "Quit says so once, then closes");
+    check(!r.app->closeTab(0, Keep) && A->song()->bpm == 78, "The kept copy cannot be written: the song stays open");
+    check(!r.app->closeAsked(true) && r.app->closeAsked(true), "Quit says so once, then closes");
     r.fr().shutdown();
   }
 }
@@ -527,11 +548,11 @@ void testTabs(const std::string& out) {
     a.duplicateTab(3); a.duplicateTab(4); a.duplicateTab(5);
     check(a.tabCount() == 7 && !a.newSong("") && a.tabCount() == 7, "Seven songs at most");
     r.closeAll();
-    while (a.tabCount() > 3) a.closeTab(a.tabCount() - 1);
+    while (a.tabCount() > 3) a.closeTab(a.tabCount() - 1, Keep);
     r.closeAll();
     a.switchTab(1);
     A->locate(3);
-    check(a.closeAsked(), "Quit with three songs open");
+    check(a.closeAsked(true), "Quit with three songs open");
     r.fr().shutdown();
   }
   {
@@ -555,10 +576,10 @@ void testTabs(const std::string& out) {
     check(fine && !r.findAny("OK"), "Check file reads it and says so in the corner, with nothing to click away");
     r.shot("check-file");
     r.closeAll();
-    while (a.tabCount() > 1) a.closeTab(0);
+    while (a.tabCount() > 1) a.closeTab(0, Keep);
     a.keyPiano()->setPlay(true);
     a.keyPiano()->toggleWindow();
-    a.closeTab(0);
+    a.closeTab(0, Keep);
     r.settle(0.1);
     a.capsLock(true);
     check(!a.keyPiano()->active() && a.keyPiano()->hidden(), "The keyboard piano goes with the song, Caps Lock does not bring it");
@@ -601,9 +622,9 @@ void testTabs(const std::string& out) {
     check(a.openSong(one) && !a.noSong() && a.tabCount() == 1 && !A->hidden() && A->song()->bpm == 103, "A song opens from there, in the only tab");
     r.settle(0.2);
     check(!r.find(r.win().root(), "No song") && a.keyPiano()->active() && !a.keyPiano()->hidden(), "The grey is gone, the keyboard piano is back");
-    a.keyPiano()->setPlay(false);
-    a.keyPiano()->toggleWindow();
-    a.closeTab(0);
+    a.keyPiano()->setPlay(false);  // and its window with it
+    check(a.keyPiano()->hidden(), "The keyboard piano off: its window goes too");
+    a.closeTab(0, Keep);
     r.closeAll();
     check(!a.openSong(std::string("/nowhere/x.421")) && a.noSong() && a.tabCount() == 0, "A file that cannot be read: still no song");
     r.closeAll();
@@ -612,14 +633,14 @@ void testTabs(const std::string& out) {
     r.closeAll();
     r.fr().newProject({"", "Empty", "", 120});
     check(!a.noSong() && a.tabCount() == 1 && A->song()->tracks.size() == 2, "A new project from there");
-    a.closeTab(0);
+    a.closeTab(0, Keep);
     r.closeAll();
     A->song()->setBpm(99);
     A->edited(false);
     check(!a.noSong() && a.tabCount() == 1 && !A->hidden(), "Something made all the same (from a controller) is a new song that shows");
-    a.closeTab(0);
+    a.closeTab(0, Keep);
     r.closeAll();
-    check(a.closeAsked(), "Quit with no song open");
+    check(a.closeAsked(true), "Quit with no song open");
     r.fr().shutdown();
   }
   {
@@ -628,9 +649,374 @@ void testTabs(const std::string& out) {
     check(r.app->noSong() && r.app->tabCount() == 0 && r.findAny("Open a file…"), "Next start: no song, with the start screen");
     r.closeAll();
     r.app->newSong("beat", 128);
-    check(!r.app->noSong() && r.app->tabCount() == 1 && r.app->closeAsked(), "And a new song from there");
+    check(!r.app->noSong() && r.app->tabCount() == 1 && r.app->closeAsked(true), "And a new song from there");
     r.fr().shutdown();
   }
+}
+
+// the question before a song closes, and the songs that were not saved (Ilja, 26 Dec 2026)
+struct Closing {
+  std::string dir;
+  int kept() const {
+    int n = 0;
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(dir + "/autosave", ec)) n += e.path().extension() == ".421";
+    return n;
+  }
+  static double bpmOf(const std::string& file) {
+    song::Song s;
+    std::string err;
+    return s.open(file, err) ? s.bpm : -1;
+  }
+  std::vector<double> keptBpms() const {
+    std::vector<double> v;
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(dir + "/autosave", ec)) if (e.path().extension() == ".421") v.push_back(bpmOf(e.path().string()));
+    return v;
+  }
+  // every kept copy looks as if it was written and closed `days` ago
+  void age(double days) const {
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(dir + "/autosave", ec)) {
+      if (e.path().extension() == ".json") {
+        std::string t;
+        bool ok = false;
+        readFile(e.path().string(), &t);
+        Json j = Json::parse(t, &ok);
+        if (j.getNum("closed") > 0) j.set("closed", Json((double)std::time(nullptr) - days * 86400));
+        writeFileAtomic(e.path().string(), j.dump(true));
+      }
+      fs::last_write_time(e.path(), fs::file_time_type::clock::now() - std::chrono::seconds((long long)(days * 86400)), ec);
+    }
+  }
+};
+
+ui::ArrangeScreen* startApp(Rig& r) {
+  r.fr().prefs.set("general.splash", Json(false));
+  r.app->newSong("");
+  r.fr().showStartup();
+  r.settle(0.1);
+  return r.app->arrangement();
+}
+
+void testAskSave(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "ask").string();
+  fs::remove_all(dir);
+  Closing C{dir};
+  std::string err;
+  const std::string one = dir + "/One.421", two = dir + "/Two.421", three = dir + "/Three.421";
+  {
+    Rig r(dir, out);
+    AppCore& a = *r.app;
+    auto* A = startApp(r);
+    auto press = [&](const char* b) { r.settle(0.05); r.click(r.findAny(b)); r.settle(0.05); };
+    // a new song: ✕, Cancel, Escape, Don't save
+    std::vector<float> L(48000, 0.25f);
+    const std::string buf = A->song()->addAudio(L, {}, 48000, err);
+    A->song()->addAudioClip(1, buf, 8, "Hum");
+    A->song()->setBpm(101);
+    check(!a.closeTab(0) && r.asks() && a.tabCount() == 1 && A->song()->bpm == 101, "✕ on a song with unsaved work: a question, the song stays meanwhile");
+    check(C.kept() == 1, "The copy is written before the question shows");
+    r.shot("ask-one");
+    a.closeTab(0); a.closeAsked();
+    check(r.layers() == 1, "One question at a time");
+    press("Cancel");
+    check(!r.asks() && a.tabCount() == 1 && A->song()->bpm == 101 && A->song()->dirty(), "Cancel: nothing happened");
+    a.closeTab(0);
+    a.key({true, false, Key::Escape, 0});
+    check(!r.asks() && a.tabCount() == 1, "Escape = Cancel");
+    a.closeTab(0);
+    press("Don't save");
+    check(a.noSong() && C.kept() == 1, "Don't save: closed, and put away");
+    r.closeAll();
+    // the window with the unsaved songs
+    r.fr().cmds.run("project.openAutosave");
+    r.settle(0.1);
+    r.shot("unsaved-songs");
+    check(r.findAny("Unsaved songs") && r.findAny("Untitled"), "File > Unsaved songs shows it");
+    press("Open");
+    int ti = -1, ci = -1;
+    std::string clip;
+    for (auto& t : A->song()->tracks) for (auto& c : t.clips) if (c.name == "Hum") clip = c.id;
+    check(!a.noSong() && A->song()->bpm == 101 && A->song()->dirty() && A->song()->findClip(clip, ti, ci) && !A->song()->wavPath(A->song()->tracks[ti].clips[ci].buf).empty(),
+          "Open: it is back, its recording too");
+    check(!r.findAny("Unsaved songs"), "The window is gone");
+    r.fr().cmds.run("project.openAutosave");
+    r.settle(0.1);
+    check(r.findAny("Nothing here") && !r.findAny("Nothing here")->hidden(), "A song in a tab is not listed");
+    r.shot("unsaved-none");
+    r.closeAll();
+    // Save on a song without a file: it asks where; cancelled there = nothing is closed
+    a.closeTab(0);
+    press("Save");
+    check(r.host.saveAsked == 1 && a.tabCount() == 1 && !a.noSong() && A->song()->bpm == 101 && A->song()->dirty(), "Save, then the file dialog is cancelled: the song stays open, unsaved");
+    r.host.saveTo = {dir + "/nowhere/deep/x.421"};
+    std::ofstream(dir + "/nowhere", std::ios::binary) << "a file where the folder should be";
+    a.closeTab(0);
+    press("Save");
+    check(a.tabCount() == 1 && !a.noSong() && A->song()->dirty() && C.kept() == 1, "Save where nothing can be written: the song stays open");
+    r.closeAll();
+    r.host.saveTo = {one};
+    a.closeTab(0);
+    a.key({true, false, Key::Enter, 0});
+    r.settle(0.05);
+    check(a.noSong() && C.kept() == 0 && C.bpmOf(one) == 101, "Enter = Save: in its file, closed, no copy left");
+    r.closeAll();
+    // a song with a file
+    a.openSong(one);
+    check(a.closeTab(0) && !r.asks(), "Nothing unsaved: ✕ closes at once");
+    r.closeAll();
+    a.openSong(one);
+    A->song()->setBpm(102);
+    a.closeTab(0);
+    press("Save");
+    check(a.noSong() && C.bpmOf(one) == 102 && C.kept() == 0, "Save on a song with a file: no dialog, saved and closed");
+    r.closeAll();
+    a.openSong(one);
+    A->song()->setBpm(103);
+    a.closeTab(0);
+    press("Don't save");
+    check(C.bpmOf(one) == 102 && C.keptBpms() == std::vector<double>{103}, "Don't save: the file as it was, the changes put away");
+    r.closeAll();
+    r.fr().cmds.run("project.openAutosave");
+    press("Open");
+    check(A->song()->bpm == 103 && A->song()->path == one, "Open: the changes are back on the song's own file");
+    a.closeTab(0);
+    press("Don't save");
+    r.closeAll();
+    a.openSong(one);
+    A->song()->setBpm(104);
+    A->song()->save("", err);
+    fs::last_write_time(one, fs::file_time_type::clock::now() + std::chrono::seconds(5));
+    r.fr().cmds.run("project.openAutosave");
+    press("Open");
+    check(a.tabCount() == 2 && A->song()->bpm == 103 && A->song()->path.empty() && A->song()->name == "One (unsaved)" && C.bpmOf(one) == 104,
+          "The file was saved since then: the old changes open as a song of their own, so no Save writes over the newer one");
+    // two songs at once: other tabs
+    a.closeTab(1, Keep);
+    r.closeAll();
+    a.newSong("");
+    A->song()->setBpm(110);
+    A->song()->save(two, err);
+    A->song()->setBpm(111);
+    a.newSong("");
+    A->song()->setBpm(120);
+    a.switchTab(0);
+    r.settle(0.05);
+    r.click(r.find(r.win().root(), "tab • One") ? r.find(r.win().root(), "tab • One") : r.find(r.win().root(), "tab One"), 1);
+    press("Close other tabs");
+    r.shot("ask-two");
+    check(r.findAny("Save all") && a.tabCount() == 3, "Close other tabs: one question for both");
+    r.host.saveTo = {""};
+    press("Save all");
+    check(a.tabCount() == 3 && C.bpmOf(two) == 111, "The new one's file dialog is cancelled: all tabs stay, what was saved is saved");
+    r.settle(0.1);
+    r.closeAll();
+    // quit with several: cancelled, then saved
+    a.switchTab(1);
+    A->song()->setBpm(112);
+    r.host.saveTo = {three};
+    check(!a.closeAsked() && r.asks() && r.host.quits == 0, "Quit with two unsaved songs: the question, the app still runs");
+    press("Cancel");
+    check(r.host.quits == 0 && !r.fr().down() && a.tabCount() == 3, "Cancel: the app goes on");
+    r.fr().cmds.run("app.quit");
+    press("Save all");
+    check(r.host.quits == 1 && r.fr().down() && C.bpmOf(two) == 112 && C.bpmOf(three) == 120, "Save all: every song is in its file, then the app ends");
+    check(a.closeAsked(), "The system's own question after that: yes, end");
+  }
+  {
+    Rig r(dir, out);
+    AppCore& a = *r.app;
+    auto* A = startApp(r);
+    check(a.tabCount() == 3 && !A->song()->dirty(), "Next start: the three songs, all saved");
+    auto press = [&](const char* b) { r.settle(0.05); r.click(r.findAny(b)); r.settle(0.05); };
+    a.switchTab(1);
+    A->song()->setBpm(113);
+    a.newSong("");
+    A->song()->setBpm(130);
+    a.switchTab(0);
+    a.closeAsked();
+    press("Don't save");
+    check(r.host.quits == 1 && r.fr().down(), "Quit, Don't save: the app ends");
+  }
+  {
+    Rig r(dir, out);
+    AppCore& a = *r.app;
+    auto* A = startApp(r);
+    a.switchTab(1);
+    check(a.tabCount() == 3 && A->song()->bpm == 112 && !A->song()->dirty(), "Next start: the song's file as it was saved last, the new one is not there (" + std::to_string(a.tabCount()) + ")");
+    std::vector<double> k = C.keptBpms();
+    check(std::count(k.begin(), k.end(), 113) == 1 && std::count(k.begin(), k.end(), 130) == 1, "Both are among the unsaved songs");
+    // a power cut while the question waits
+    a.newSong("");
+    A->song()->setBpm(131);
+    a.closeAsked();
+    check(r.asks(), "The question is open");
+  }
+  {
+    fs::remove(dir + "/running.lock");
+    Rig r(dir, out);
+    AppCore& a = *r.app;
+    auto* A = startApp(r);
+    check(A->song()->bpm == 131 && A->song()->dirty(), "Power cut while the question waits: the song is back");
+    // a restart asks nothing and brings everything back
+    r.fr().relaunch = [] { return true; };
+    r.fr().cmds.run("app.restart");
+    check(r.host.quits == 1 && !r.asks(), "Restart Fortuan: no question");
+    (void)a;
+  }
+  {
+    Rig r(dir, out);
+    AppCore& a = *r.app;
+    auto* A = startApp(r);
+    check(A->song()->bpm == 131 && A->song()->dirty(), "After the restart: the unsaved song is open again");
+    auto press = [&](const char* b) { r.settle(0.05); r.click(r.findAny(b)); r.settle(0.05); };
+    // 30 days
+    const int before = C.kept();
+    C.age(29);
+    r.fr().cmds.run("project.openAutosave");
+    r.settle(0.1);
+    check(C.kept() == before && r.findAny("Unsaved songs"), "29 days: all still there");
+    r.closeAll();
+    C.age(31);
+    r.host.trashWorks = false;
+    r.fr().cmds.run("project.openAutosave");
+    r.closeAll();
+    check(C.kept() == before, "31 days, and the Trash does not take them: they stay");
+    r.host.trashWorks = true;
+    r.fr().cmds.run("project.openAutosave");
+    r.closeAll();
+    int trash = 0;
+    for (auto& e : fs::directory_iterator(dir + "/Trash")) { (void)e; ++trash; }
+    check(C.keptBpms() == std::vector<double>{131} && trash == before - 1, "31 days: in the Trash, but never the one that is open in a tab");
+    // Delete in the window
+    a.closeTab(a.tab());
+    press("Don't save");
+    r.closeAll();
+    r.fr().cmds.run("project.openAutosave");
+    press("Delete");
+    check(C.kept() == 0, "Delete: to the Trash");
+    r.closeAll();
+    // no copy can be written
+    fs::remove_all(dir + "/autosave");
+    std::ofstream(dir + "/autosave", std::ios::binary) << "a file where the folder should be";
+    a.newSong("");
+    A->song()->setBpm(140);
+    const int n = a.tabCount();
+    a.closeTab(a.tab());
+    press("Don't save");
+    check(a.tabCount() == n && A->song()->bpm == 140 && r.findAny("Close anyway"), "Don't save, but no copy can be written: it says so first");
+    r.shot("ask-no-copy");
+    a.key({true, false, Key::Enter, 0});
+    check(a.tabCount() == n && A->song()->bpm == 140, "Enter there keeps the song open");
+    a.closeAsked();
+    press("Don't save");
+    press("Close anyway");
+    check(r.host.quits == 1, "Close anyway: the app ends");
+  }
+  fs::remove(dir + "/autosave");
+  {  // the switch in Settings
+    Rig r(dir, out);
+    auto* A = startApp(r);
+    r.fr().prefs.set("project.askSave", Json(false));
+    r.app->newSong("");
+    A->song()->setBpm(150);
+    check(r.app->closeTab(r.app->tab()) && !r.asks() && C.kept() == 1, "Ask to save off: ✕ closes at once, the song is kept");
+    r.fr().shutdown();
+  }
+}
+
+// Hundreds of random edits, closes, quits, log-offs and power cuts: the last state of every song is always in a tab, in its
+// file or among the kept ones. Every edit writes a tempo that no other edit has.
+void testNeverLost(const std::string& out) {
+  int lost = 0, events = 0, starts = 0, answers[3] = {0, 0, 0};
+  for (int seed = 1; seed <= 6; ++seed) {
+    const std::string dir = (fs::path(out) / "state" / ("lost" + std::to_string(seed))).string();
+    fs::remove_all(dir);
+    Closing C{dir};
+    std::minstd_rand rnd((unsigned)seed);
+    auto roll = [&](int n) { return (int)(rnd() / 7 % (unsigned)n); };
+    std::set<long> want;  // tempo x 100 of the last state of every song
+    long next = 4000;
+    int files = 0;
+    std::unique_ptr<Rig> r;
+    auto key = [](double bpm) { return std::lround(bpm * 100); };
+    auto verify = [&](const char* after) {
+      std::set<long> have;
+      for (double b : C.keptBpms()) have.insert(key(b));
+      std::error_code ec;
+      for (auto& e : fs::directory_iterator(dir, ec)) if (e.path().extension() == ".421") have.insert(key(C.bpmOf(e.path().string())));
+      if (r && !r->fr().down() && !r->app->noSong()) have.insert(key(r->app->arrangement()->song()->bpm));
+      for (long w : want)
+        if (!have.count(w)) { ++lost; std::printf("     seed %d, event %d: tempo %.2f is lost after %s\n", seed, events, w / 100.0, after); }
+    };
+    auto start = [&] {
+      std::error_code ec;
+      fs::remove(dir + "/running.lock", ec);
+      r = std::make_unique<Rig>(dir, out);
+      startApp(*r);
+      r->closeAll();
+      ++starts;
+    };
+    // the answer to the question, if there is one; a save dialog gives a new file, or is cancelled
+    auto answer = [&] {
+      r->settle(0.03);
+      if (!r->asks()) return;
+      const int k = roll(3);
+      ++answers[k];
+      r->host.saveTo.clear();
+      for (int i = 0; i < 8; ++i) r->host.saveTo.push_back(roll(4) ? dir + "/F" + std::to_string(++files) + ".421" : "");
+      r->click(k == 0 ? r->findAny("Cancel") : k == 1 ? r->findAny("Don't save") : r->findAny("Save all") ? r->findAny("Save all") : r->findAny("Save"));
+      r->settle(0.03);
+    };
+    start();
+    for (int e = 0; e < 60 && lost < 5; ++e, ++events) {
+      AppCore& a = *r->app;
+      const char* what = "";
+      switch (roll(10)) {
+        case 0: case 1: case 2: case 3: {
+          what = "an edit";
+          if (a.noSong()) { a.newSong(""); r->closeAll(); }
+          song::Song* s = a.arrangement()->song();
+          want.erase(key(s->bpm));
+          s->setBpm(++next / 100.0);
+          want.insert(next);
+          break;
+        }
+        case 4: what = "a new song"; a.newSong(""); break;
+        case 5: what = "another tab"; if (a.tabCount() > 1) a.switchTab(roll(a.tabCount())); break;
+        case 6: what = "closing a tab"; if (a.tabCount()) { a.closeTab(roll(a.tabCount())); answer(); } break;
+        case 7: {
+          what = "opening an unsaved song";
+          r->fr().cmds.run("project.openAutosave");
+          r->settle(0.03);
+          if (View* o = r->findAny("Open")) r->click(o);
+          break;
+        }
+        case 8: {
+          what = "Quit";
+          if (a.closeAsked()) r->fr().shutdown();
+          else answer();
+          if (r->fr().down()) { verify("Quit, before the next start"); start(); }
+          break;
+        }
+        case 9: {
+          const int how = roll(3);
+          what = how == 0 ? "a log-off" : how == 1 ? "a kill" : "a power cut while the question waits";
+          if (how == 0) { a.closeAsked(true); r->fr().shutdown(); }
+          else if (how == 1) a.endNow();
+          else a.closeAsked();
+          start();
+          break;
+        }
+      }
+      r->closeAll();
+      verify(what);
+    }
+    r->fr().shutdown();
+  }
+  check(lost == 0, "Never lost: " + std::to_string(events) + " random events, " + std::to_string(starts) + " starts, " + std::to_string(answers[0]) + " x Cancel, " +
+                       std::to_string(answers[1]) + " x Don't save, " + std::to_string(answers[2]) + " x Save");
 }
 
 // your own templates
@@ -977,7 +1363,7 @@ void testTemplates(const std::string& out) {
       for (const char* id : {"export.format", "export.bitDepth", "export.tail"}) p.reset(id);
     }
     {  // a clip whose sound is gone, and the file that brings it back
-      while (r.app->tabCount() > 3) r.app->closeTab(r.app->tabCount() - 1);
+      while (r.app->tabCount() > 3) r.app->closeTab(r.app->tabCount() - 1, Keep);
       auto lost = std::make_unique<song::Song>();
       std::string err;
       fm::Value v;
@@ -997,7 +1383,7 @@ void testTemplates(const std::string& out) {
       r.app->foundSounds({wav});
       check(r.app->missingSounds().empty() && !q->wavPath("gone1").empty(), "The picked file fills it in");
     }
-    while (r.app->tab() + 1 >= r.app->tabCount() && r.app->tabCount() > 3) r.app->closeTab(r.app->tab());
+    while (r.app->tab() + 1 >= r.app->tabCount() && r.app->tabCount() > 3) r.app->closeTab(r.app->tab(), Keep);
     r.app->newSong("my:My template.421");
     s = A->song();
     s->setBpm(60);
@@ -1050,6 +1436,22 @@ void testLayout(const std::string& out, const std::string& song) {
     const SkRect mr = map->winRect();
     drag({mr.left() + mr.width() * 0.25f, mr.bottom() - 1.5f}, {mr.left() + mr.width() * 0.25f, mr.bottom() + 38.5f});   // beside the Map's tab, which only clicks
     check(std::fabs(map->winRect().height() - mr.height() - 40) < 1.5f && map->winRect().top() == mr.top(), "Layout: the Map above the tracks grows from its lower edge");
+    // the Map dragged to an end of the tracks stands there as a column, and back
+    if (View* small = open()) {
+      m = small->winRect();
+      drag({m.centerX(), m.top() + 45}, {m.right() - 30, m.centerY()});
+      check(r.fr().prefs.text("layout.mapSide") == "right" && map->winRect().left() >= heads->winRect().right() - 1, "Layout: the Map dragged to the right end of the tracks");
+      r.shot("layout_settings_map_right");
+      r.closeAll();
+      r.shot("layout_map_right");
+      if ((small = open())) {
+        drag({m.right() - 30, m.top() + 120}, {m.left() + 30, m.top() + 120});
+        check(r.fr().prefs.text("layout.mapSide") == "left" && map->winRect().right() <= body->winRect().left() + 1, "Layout: and to the left end");
+        drag({m.left() + 30, m.top() + 120}, {m.centerX(), m.bottom() - 12});
+        check(r.fr().prefs.text("layout.mapSide") == "bottom" && r.fr().prefs.text("layout.order") == "arr,fx,tr,map" && top(map) > top(tr), "Layout: and under the bars again (" + r.fr().prefs.text("layout.order") + ")");
+        r.closeAll();
+      }
+    }
     r.fr().prefs.set("layout.order", Json(std::string("tr,fx,arr,map")));
     r.settle();
     check(top(tr) < top(dock()) && top(dock()) < top(body) && top(body) < top(map), "Layout: transport and devices above the tracks");
@@ -1292,6 +1694,29 @@ void testWindows(const std::string& out) {
     P.reset("look.zoom");
     r.closeAll();
   }
+
+  // Shortcuts > Mouse tools: which button is this, at every size (the page's own checks are in mouse_test)
+  for (double z : {0.5, 1.0, 2.0}) {
+    r.fr().prefs.set("look.zoom", Json(z));
+    openMouseSettings(r.win(), r.fr().prefs);
+    r.settle(0.3);
+    const std::string at = "Mouse tools at " + std::to_string((int)std::lround(z * 100)) + " %: ";
+    View* m = r.findAny("Mouse: With two side buttons");  // what stands there while the computer names no mouse
+    const SkRect sq = mouseSquare(m);
+    check(m && !sq.isEmpty() && r.findAny("Last presses show here.") != nullptr, at + "the mouse, the square and the empty line of presses");
+    if (m) {
+      const float k = m->winScale(), px = (m->winRect().left() + sq.centerX() * k) * r.win().zoom(), py = (m->winRect().top() + sq.centerY() * k) * r.win().zoom();
+      const int open = r.layers();
+      auto hit = [&](int b) { for (auto e : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) r.app->pointer({e, px, py, e == PointerEvent::Move ? 0 : b, 1, 0}); r.settle(0.1); };
+      hit(2);
+      check(mousePill(m).rfind("Wheel, pressed", 0) == 0 && r.layers() == open && r.findAny("Last presses: Wheel, pressed") != nullptr, at + "the first press of the wheel shows it: " + mousePill(m));
+      hit(2);
+      check(r.layers() == open + 1, at + "the second opens its tools");
+    }
+    r.closeAll();
+  }
+  r.fr().prefs.reset("look.zoom");
+  r.settle(0.3);
 
   r.fr().cmds.run("help.shortcuts");
   check(r.layers() == 1 && r.findAny("List of shortcuts") != nullptr && r.findAny("Shortcuts page") != nullptr, "Keys: Settings opens on Shortcuts");
@@ -1936,6 +2361,7 @@ void testPages(const std::string& out) {
       r.click(r.findAny("Theme Light"));
       r.settle(0.3);
       check(P.text("look.theme") == "light" && r.win().theme().light, "Theme page: a click on Light wears it");
+      r.shot("page-theme-light");
       check(!r.findAny("Theme Chalkboard"), "Theme page: the old themes are folded away");
       r.click(r.findAny("More themes…"));
       r.settle(0.3);
@@ -2053,15 +2479,17 @@ void testPages(const std::string& out) {
 
 int main(int argc, char** argv) {
   std::string out = "settings-out", song;
-  bool pagesOnly = false;
+  bool pagesOnly = false, askOnly = false;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (std::string(argv[i]) == "--pages") pagesOnly = true;  // only the Settings pages, pictured (--pages 1)
+    else if (std::string(argv[i]) == "--closing") askOnly = true;  // only what happens to songs when they close (--closing 1)
     else if (std::string(argv[i]) == "--theme") gPagesTheme = argv[i + 1];  // with --pages: pictured in this theme
     else (std::string(argv[i]) == "--song" ? song : out) = argv[i + 1];
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(out);
   out = fs::absolute(out).string();
+  if (askOnly) { testComesBack(out); testTabs(out); testAskSave(out); testNeverLost(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   if (pagesOnly) { testPages(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   testSchema(out);
   testWired();
@@ -2070,6 +2498,8 @@ int main(int argc, char** argv) {
   testComesBack(out);
   testTemplates(out);
   testTabs(out);
+  testAskSave(out);
+  testNeverLost(out);
   testVersionsInFile(out);
   testNotesAndKeys();
   testWindows(out);

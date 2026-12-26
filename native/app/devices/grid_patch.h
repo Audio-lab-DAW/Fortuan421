@@ -1,5 +1,5 @@
 // Fortuan Native: the Grid's patch (the instrument's part "g": modules and cables), as the old web app kept and laid it out.
-// The 41 modules with their knobs, where every knob, socket and small screen of a module sits, and the edits of a patch.
+// The 42 modules with their knobs, where every knob, socket and small screen of a module sits, and the edits of a patch.
 // Nothing here draws or keeps a window: grid_view.h does.
 #pragma once
 #include <map>

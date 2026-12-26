@@ -732,6 +732,8 @@ void MixerStrip::setGain(double g, bool commit) {
   if (!S) return;
   g = std::clamp(g, 0.0, 2.0);
   fP->screen()->mixerFader(master() ? -1 : fTrack, faderPos(g));  // the sliders on the transport bar's Mixer button go with it
+  // after every way out below: the button reads the song once the move is written
+  struct Done { ArrangeScreen* a; ~Done() { if (a) a->mixerFaderDone(); } } done{commit ? fP->screen() : nullptr};
   if (master()) {
     double db = g < 0.001 ? -60 : std::clamp(20 * std::log10(g), -60.0, 6.0);
     double gdb = db + (fP->guardOn() ? fP->guardDb() : 0);
@@ -2742,7 +2744,7 @@ void MixerPanel::reductionsIn() {
   if (focusView()) fPane->signsIn();
 }
 
-bool MixerPanel::metersIdle() {
+bool MixerPanel::metersIdle(float k) {
   guardStopped();
   if (focusView() && !fS->playing()) fPane->stopped();
   if (stageView() && !fS->playing()) fStage->stopped();
@@ -2752,12 +2754,13 @@ bool MixerPanel::metersIdle() {
   bool any = false;
   auto fall = [&](MixerStrip* s) {
     if (!s || (s->fL <= 0 && s->fR <= 0 && s->fFlashT <= 0)) return;
+    any = true;
+    if (k >= 1) return;  // the sound still rings: its levels are what the engine says
     song::Meter m;
     m.rms = -1;
-    m.l = s->fL * 0.6f < 0.002f ? 0 : s->fL * 0.6f;
-    m.r = s->fR * 0.6f < 0.002f ? 0 : s->fR * 0.6f;
+    m.l = s->fL * k < 0.002f ? 0 : s->fL * k;
+    m.r = s->fR * k < 0.002f ? 0 : s->fR * k;
     s->meter(m);
-    any = true;
   };
   for (MixerStrip* s : fStrips) fall(s);
   fall(fMaster);

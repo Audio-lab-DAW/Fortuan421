@@ -1,6 +1,7 @@
 // Fortuan Native: the preset picker (see preset_wheel.h).
 #include "devices/preset_wheel.h"
 #include "core/ui/flat.h"
+#include "core/ui/gear_sign.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,7 +27,8 @@ constexpr float kNarrow = 236, kWide = 320;                 // it gets as wide a
 constexpr float kText = 12, kTabText = 11.5f, kSmall = 10.5f;
 constexpr float kGap = 6;                                   // to the window's edges, in points
 constexpr int kRows = 10, kRowsSmall = 7, kRowsLeast = 4;
-constexpr double kRest = 0.06, kMove = 0.07, kOpen = 0.11;
+constexpr float kGearReach = 44;                            // from here on the pointer is near the gear
+constexpr double kRest = 0.06, kMove = 0.07, kOpen = 0.11, kGearFade = 0.16;
 
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint stroke(SkColor c, float w) {
@@ -98,6 +100,8 @@ PresetWheel* PresetWheel::open(DevicePanel& p, DeviceHost* host, SkRect box) {
   device.join(box);
   auto v = std::make_unique<PresetWheel>(p, host, w->size(), box.makeOffset(-4, -4), device.makeOffset(-4, -4));
   auto* me = static_cast<PresetWheel*>(w->openLayer(std::move(v), {4, 4}));
+  me->fGear.aim(kGearRest, 0);
+  me->fGear.end();
   me->fOpen.w.jump(0);
   me->fOpen.aim(1, kOpen);
   me->animate();
@@ -221,11 +225,11 @@ Cursor PresetWheel::cursorAt(SkPoint local, uint32_t) const {
 }
 
 std::string PresetWheel::hintAt(SkPoint) const {
-  return "Up and Down play the presets live · Left and Right change the group · Click a group to see its presets · Click a preset to load it · Esc puts the old sound back";
+  return "Up and Down play the presets live · Left and Right play the next group · Click a group to see its presets · Click a preset to load it · Esc puts the old sound back";
 }
 
 void PresetWheel::hoverChanged() {
-  if (!hovered()) fHot = {};
+  if (!hovered()) { fHot = {}; aimGear({-1e6f, -1e6f}); }
   invalidate(rect(Board));
 }
 
@@ -264,6 +268,21 @@ void PresetWheel::turn(int d, bool groups) {
   fHot = {};
   animate();
   dirty();
+}
+
+void PresetWheel::loadKey(bool repeat) {
+  if (!repeat) { load(); return; }
+  fUntouched = false;  // held down: the sound follows once the list rests
+  fPending = true;
+  fLoadAt = now() + kRest;
+  wakeAt(fLoadAt);
+}
+
+void PresetWheel::aimGear(SkPoint p) {
+  const SkRect r = rect(Gear);
+  const float dx = std::max({r.left() - p.x(), p.x() - r.right(), 0.f}), dy = std::max({r.top() - p.y(), p.y() - r.bottom(), 0.f});
+  const float d = std::hypot(dx, dy);
+  if (fGear.aim(d <= 0 ? 1.f : d < kGearReach * fZoom ? kGearNear : kGearRest, kGearFade)) animate();
 }
 
 void PresetWheel::load() {
@@ -334,6 +353,7 @@ void PresetWheel::act(Hit h) {
 
 bool PresetWheel::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Move) {
+    aimGear(p);
     const Hit h = hitAt(p);
     if (!(h == fHot)) {
       for (const Hit& q : {fHot, h}) if (q.part != None) invalidate(rect(q.part, q.rel).makeOutset(2, 2));
@@ -380,15 +400,13 @@ bool PresetWheel::key(const KeyEvent& e) {
   switch (e.key) {
     case Key::Down: case Key::Up:
       if (!fUntouched) turn(e.key == Key::Down ? 1 : -1, false);
-      if (!e.repeat) load();
-      else {  // held down: the sound follows once the list rests
-        fUntouched = false;
-        fPending = true;
-        fLoadAt = now() + kRest;
-        wakeAt(fLoadAt);
-      }
+      loadKey(e.repeat);
       break;
-    case Key::Left: case Key::Right: turn(e.key == Key::Right ? 1 : -1, true); break;
+    case Key::Left: case Key::Right:  // the other group plays at once (Ilja, 26 Dec 2026); with the mouse it is only shown
+      if (fG.size() < 2) break;
+      turn(e.key == Key::Right ? 1 : -1, true);
+      loadKey(e.repeat);
+      break;
     case Key::Enter:
       if (!fUntouched) load();
       close();
@@ -412,7 +430,10 @@ bool PresetWheel::tick(double now) {
   const bool open = fOpen.step(now), list = fList.step(now), bar = fBar.step(now), moves = open || list || bar;
   if (moves || fRan) dirty();
   fRan = moves;
-  return moves;
+  const bool gear = fGear.step(now);
+  if (gear || fGearRan) invalidate(rect(Gear).makeOutset(2, 2));  // only its own place
+  fGearRan = gear;
+  return moves || gear;
 }
 
 // ---- the look
@@ -532,12 +553,7 @@ void PresetWheel::paint(SkCanvas* c, const Ctx& x) {
   c->drawLine(kx.centerX() + 3.3f, kx.centerY() - 3.3f, kx.centerX() - 3.3f, kx.centerY() + 3.3f, cross);
   if (pickerSettings) {
     wash(kg, Gear);
-    const SkPaint pen = stroke(hot(Gear) ? t.ink : t.lab, 1.1f);
-    c->drawCircle(kg.centerX(), kg.centerY(), 2.2f, pen);
-    for (int i = 0; i < 8; ++i) {
-      const float a = i * 0.7854f, cs = std::cos(a), sn = std::sin(a);
-      c->drawLine(kg.centerX() + cs * 3.9f, kg.centerY() + sn * 3.9f, kg.centerX() + cs * 5.3f, kg.centerY() + sn * 5.3f, pen);
-    }
+    c->drawPath(gearSign(kg.centerX(), kg.centerY(), 6), fill(withAlpha(hot(Gear) ? t.ink : t.lab, fGear.at(x.now))));
   }
   c->restore();
 }
