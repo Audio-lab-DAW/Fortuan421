@@ -232,7 +232,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 - The Sampler's Sample list holds the built-in sounds, the song's own audio and "Load a file…" (`DeviceHost::samples`, `loadSample`).
 
 ## Grid (`grid_patch.*`, `grid_view.*`)
-- `grid_patch.h`: the 30 modules, the patch (`inst.g` = {mods, cables, v: 3}), where every knob and socket sits, add / copy / remove / plug.
+- `grid_patch.h`: the 31 modules, the patch (`inst.g` = {mods, cables, v: 3}), where every knob and socket sits, add / copy / remove / plug.
   No drawing. `grid_view.h`: `GridView`, used in the device (640 wide) and in the big editor (`GridWindow`, a floating window the dock owns).
 - Edits go through `DevicePanel::editGrid(g, key)`: key `g` = a new scene (modules, cables, words), `gk:<module>:<knob>` = a number, sent
   live as `g<module>_<knob>`, `gpos` = only places, the engine hears nothing. The window stays on its track while the dock shows another.
@@ -907,6 +907,21 @@ device goes to another track.
 - **Keystone the other way round** (`kstone`, `side` = "out"): the mask over the spectrum is turned round, and from E1 to G4, where it cannot part two neighbours, the notches of `core/key_out.h` do it. A dial from -100 to 100 instead of the switch would have changed the automation of Strength in songs that exist (lanes hold 0 to 1).
 - **Dune** (`dune`, `core/dev_dune.h`, picture `fx_pics_dune.cpp`): every line of the spectrum is a grain that is followed from frame to frame and can be sieved out, left to trail, blown and sorted. The head of the file says how, and what it was compared with. A trail is a pure tone of its own at the pitch the line's phase told, so it stays in tune for as long as you like. **Glitter** (after Ilja's marks: none of the first 17 presets was good) turns the trails into short plucked tones, three at a step and five on a beat, laid sample by sample so they start on the beat; which grains flash is a throw of the dice that is the same every 32 steps. Tuning, Pitch, Width and Keep lows came with it; at 0 they change nothing. With all dials at rest the sound comes back as it was. Late by 64 ms (Quick 32), and it says so.
 - Its picture: the ridges are the sound that is laid (48 bands of drRead), the newest in front; the sun is Wind and Trails, the line across is Sift.
+
+## The filters of 25 Dec 2026 (`engine/core/filter_models.h`, `fx_pics2.cpp`)
+- Four models more in the Filter (`filter2`, `model`): `dial` (One dial: `ty` 0 low, 33 band, 67 high, 100 notch), `crunch` and
+  `switched` (`dirt`), `ring` (Ring in key: `mat` plate to skin; `freq` is its lowest tone, `res` how long it rings; `src`, `root`,
+  `scale`, `srcT` as every device of `scene::songNotesFx`). The Auto Filter has `type` = `dial` with the same `ty`, the Grid the module
+  `morph` (Type filter), the Utility `tone` (-100 dark, 100 thin, at 0 the same bits come out).
+- The models before them give the same bits. The new ones run at 2x, at 4x with High quality everywhere, at half of that in a song at
+  88.2 kHz or more, and with Mix at 0 (Output 0) they hand on the sound untouched.
+- `design.cpp`: a group can wait for a word of a choice, groups that wait for the same choice share one place in the card: `{model=crunch,switched}Dirt: dirt!`; `!` in front turns it round. Only the
+  dials of the chosen model are there. What a model does not use of the shared ones (Shape, Vowel, Drive in Ring) is pale (`vshape::idle`).
+- Pictures: `pass_mix.h` draws the one dial for the devices and the Grid, its ring handle along the top is the Type. Crunch tears its curve
+  above the cutoff, Switched holds it in steps. Ring in key shows its tones (`engine/core/plate_tones.h`); while it rings the engine tells
+  32 notes and 32 levels (`Filter2::drRead`), and the picture rests when they are silent.
+- Controls and presets: `tools/native-lab/meld_filters.py` (catalog.json), `meld_grid.py` (three Grid presets). After a conflict take the
+  other side's file and run them again. Checks: `alfiltcheck`, `grid_verb_check`.
 
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).

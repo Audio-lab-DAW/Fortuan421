@@ -262,9 +262,9 @@ const Line kLines[] = {
     {"filter", false,
      "Cutoff: freq! + q*"},
     {"afilt", false,
-     "Cutoff: freq! + res* / drive | Type: c:type / c:q / vowel= | LFO: c:lshape / c:lsync / lamt* lrate | Follow: env* erel | ~Output: mix* / out"},
+     "Cutoff: freq! + res* / drive | Type: c:type / c:q / vowel= | {type=dial}Dial: ty! | LFO: c:lshape / c:lsync / lamt* lrate | Follow: env* erel | ~Output: mix* / out"},
     {"filter2", false,
-     "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | Quality: c:os | ~Output: mix* / out"},
+     "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | {model=dial}Dial: ty! | {model=crunch,switched}Dirt: dirt! | {model=ring}Plate: mat! | {model=ring}Key: c:src / c:root / c:scale / c:srcT | Quality: c:os | ~Output: mix* / out"},
     // ---- dirt
     {"drive", false,
      "Drive: c:mode / drive! + bias | ~Output: tone out / mix*"},
@@ -295,7 +295,7 @@ const Line kLines[] = {
     {"imager", false,
      "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},
     {"util", false,
-     "Level: gain! + pan* width* | Sides: c:bmf / c:mono / c:phl / c:phr"},
+     "Level: gain! + pan* width* | Tone: tone* | Sides: c:bmf / c:mono / c:phl / c:phr"},
     {"ftrot", false,
      "Phase: deg! + hz="},
     {"sdly", false,
@@ -486,7 +486,8 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
         if (const size_t e = sec.name.find('}'); !sec.name.empty() && sec.name[0] == '{' && e != std::string::npos) {
           sec.when = sec.name.substr(1, e - 1);
           sec.name = trim(sec.name.substr(e + 1));
-          const std::string k = sec.when.substr(sec.when[0] == '!');
+          std::string k = sec.when.substr(sec.when[0] == '!');
+          k = k.substr(0, k.find('='));
           if (bad && !d.param(k) && !d.choice(k)) bad->push_back(d.type + ": no setting '" + k + "'");
         }
         if (!sec.name.empty() && sec.name[0] == '~') { sec.floats = true; sec.name = sec.name.substr(1); }

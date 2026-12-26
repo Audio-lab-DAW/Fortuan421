@@ -173,6 +173,11 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[63] = lin;
     return r;
   }
+  if (type == "filter2") {  // Ring in key: its 32 notes, then how loud each one sounds
+    std::vector<float> r(64, 0.f);
+    for (size_t i = 0; i < 32; ++i) { r[i] = 57 + (float)i * 1.4f; r[32 + i] = lin * .5f * std::fabs((float)std::sin(t * 5 + (double)i)); }
+    return r;
+  }
   if (type == "serp") {  // what goes in, the lap, how much Hold takes, the loop, played; then once round the loop
     std::vector<float> r(53, 0.f);
     r[0] = r[3] = lin; r[1] = 180; r[2] = quiet ? 0.f : .3f; r[4] = 1;
@@ -322,7 +327,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 50 && n == 2118, "instrument presets: 2118 in 50 instruments");
+  check(with == 50 && n == 2121, "instrument presets: 2121 in 50 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -1217,6 +1222,30 @@ int main(int argc, char** argv) {
     r.win.setTheme("classic");
     check(night > 100 && moving > 40 && bad.empty(), "the flat look has no gradient in a device's picture (" + std::to_string(night) + " in Orbit night, " + std::to_string(moving) + " drawn while they play):" + bad);
     check(ui::flatRun(0xff000000, 0xffffffff) == 0xff808080 && ui::flatRun(0x80ff0000, 0x00000000) == 0x40ff0000, "the one colour of a run lies in the middle, and a run into nothing keeps its colour");
+  }
+
+  {  // ---- the filters of 25 Dec 2026: only the dials of the chosen model are there; the Type and the Tone say where they stand
+    auto shows = [](const char* type, const char* choice, const char* word, const char* dial) {
+      Rig r(1600, 240);
+      DeviceHost host;
+      DeviceState s = DeviceState::fresh(*Catalog::get().fx(type), "d1");
+      s.s[choice] = word;
+      auto* p = r.root->add<DevicePanel>(*Catalog::get().fx(type), s, &host);
+      r.settle();
+      const View* v = p->dial(dial);
+      if (!v) return false;
+      for (; v && v != p; v = v->parent()) if (v->hidden()) return false;
+      return true;
+    };
+    bool ok = true;
+    for (const char* m : {"ladder", "svf12", "dial", "crunch", "switched", "ring"}) {
+      const std::string w = m;
+      ok = ok && shows("filter2", "model", m, "ty") == (w == "dial") && shows("filter2", "model", m, "dirt") == (w == "crunch" || w == "switched") && shows("filter2", "model", m, "mat") == (w == "ring") && shows("filter2", "model", m, "freq");
+    }
+    check(ok && shows("afilt", "type", "dial", "ty") && !shows("afilt", "type", "lp24", "ty"), "Filter and Auto Filter: Type, Dirt and Material stand there with their own model only");
+    const ParamDef &ty = *cat.fx("filter2")->param("ty"), &tn = *cat.fx("util")->param("tone"), &mt = *cat.fx("filter2")->param("mat");
+    check(ty.format(0) == "Low" && ty.format(33.3) == "Band" && ty.format(50) == "Band/High" && ty.format(100) == "Notch" && tn.format(0) == "Flat" && tn.format(-40) == "Darker 40" && tn.format(25) == "Thinner 25" && mt.format(0) == "Plate" && mt.format(100) == "Skin",
+          "Type, Tone and Material say where they stand (" + ty.format(50) + ", " + tn.format(-40) + ", " + mt.format(40) + ")");
   }
 
   // ---- every panel
@@ -2656,7 +2685,7 @@ int main(int argc, char** argv) {
             surf->peekPixels(&pm);
             int in = 0, out = 0;
             for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (*pm.addr32(x, y) >> 24) ++(x >= kRim && x < w - kRim && y >= kRim && y < h - kRim ? in : out);
-            if (!in && name == "new") still += " " + d.type;
+            if (!in && name == (d.type == "filter2" ? "p4-plate" : "new")) still += " " + d.type;
             if (out) over += " " + d.type + "/" + name;
           }
         }

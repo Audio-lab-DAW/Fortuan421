@@ -189,6 +189,7 @@ bool songNotesInKey(const fm::Value& p) {
 // a Keystone that keeps the song's key: every source but its own scale and Listen (the chord lane and a MIDI track fall
 // back to the song's key where nothing sounds). One from before the key reached it (no "kv": 1) stays in C major.
 bool keystoneInKey(const fm::Value& f) {
+  if (f.get("type").str() == "filter2" && f.get("p").get("model").str() != "ring") return false;  // only its Ring in key listens to the key
   if (fm::scene::songNotesFx(f.get("type").str())) return songNotesInKey(f.get("p"));
   const fm::Value p = f.get("p");
   // Tide: its bands on the song's notes; Tide Notes: its melody
