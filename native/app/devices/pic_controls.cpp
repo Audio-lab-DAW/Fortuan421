@@ -364,7 +364,7 @@ void PicControls::place() {
       if (bad < least) { least = bad; best = r; }
       if (bad == 0) break;
     }
-    if (least >= 20)  // grab points close together (Black Hole): over no other control, the closest such place in the whole picture
+    if (least >= 10)  // grab points close together (Black Hole, Rosetta): over no other control and no grab point, the closest such place in the whole picture
       for (float y = 4; y <= H - h - 4; y += 6)
         for (float x = 4; x <= right + 2 - w; x += 6) {
           const SkRect r = SkRect::MakeXYWH(x, y, w, h);
