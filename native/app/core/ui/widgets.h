@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/ui/anim.h"
+#include "core/ui/dial_ruler.h"
 #include "core/ui/view.h"
 
 namespace skia::textlayout { class Paragraph; }
@@ -229,9 +230,14 @@ class Dial : public ValueView {
   std::string numberText() const override { return read(); }
   std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
   std::function<void(SkPoint at)> onMenu;              // right click, window coordinates
-  // while the hand turns it: how far the value has moved since the press, written in the cap, and ticks that go by under
-  // the dial. Both only then: an automated or modulated dial costs nothing extra.
+  // while the hand turns it: how far the value has moved since the press, written in the cap, and a ruler that goes by
+  // under the dial (dial_ruler.h): its marks stand at round values, the value is at the needle in the middle. Both only
+  // then: an automated or modulated dial costs nothing extra.
   bool tick(double now) override;
+  bool slowText = false;  // `format` asks a plug-in: the ruler is made from fewer of its words
+  const std::vector<RulerMark>& ruler() const { return fRuler; }  // made when the hand begins to turn it
+  float rulerPoints() const { return fSize >= kLead ? 260.f : fSize >= kStd ? 120.f : 100.f; }  // the whole travel on the ruler
+  float rulerHalf() const { return fSize >= kLead ? 24.f : fSize >= kStd ? 16.f : 13.f; }       // how much of it shows, to each side
   void themeChanged() override;  // switched off (setEnabled): it fades to grey
   const std::string& turned() const { return fTurned; }
   static bool turnNumber;  // Settings > Look: that number
@@ -253,7 +259,8 @@ class Dial : public ValueView {
   std::string fFrom, fTurned;                          // the read-out at the press; the change since then
   float fTurn = 0;                                     // 0 away .. 1 there
   bool fTurning = false;
-  float fTickAt = 0, fTickLeft = 0, fTickV = 0;        // the ticks' place, how far they still have to go, the value they stand for
+  std::vector<RulerMark> fRuler;
+  float fTickLeft = 0, fTickV = 0;                     // how far the ruler still has to go (points), the value it goes to
   double fTurnT = 0;
   void takeShown() { fV = shown(); }                   // the hand goes on from where the lane had it
   DialLook fLook;

@@ -232,10 +232,13 @@ As in the drawing Ilja picked from. Everything below is `Theme::flat` only; ever
 - The same parts draw the normal look, a layout of its own and the thin rows (`drawHdrPart`); `hdrWell()` is every sunk field.
 - **Lane heads:** the panel grey, the track's bar runs on, the line's own colour beside it, a green dot for on and an empty
   ring for off, plus and cross without a box.
-- **The add-track row (25 Dec 2026, Ilja's pick):** plus Add track, Write and Lanes stand on one line of 34 points; under the pointer
-  plus Add track opens into plus Audio and plus Instrument (`ArrHeaders::addHover`). They are
-  words (Inter regular, never the thickened letters of `textAt(bold)`) and signs without a box; a flat box shows only under
-  the pointer. Write is a solid red button while it is on, Lanes takes the accent.
+- **The add-track row (Ilja, 25 and 26 Dec 2026):** a line of 46 points between the tracks and the Master, with room above
+  and below. Plus Add track stands in one faint box (`masterRect(10)`: between the song's ground and a control's grey, a
+  1 px line around it), so it does not float. Near the pointer (`ArrHeaders::addZone`, a little above and below the row) the
+  box stays and only what is in it changes: a line grows from its middle and parts it into plus Audio and plus Instrument,
+  the first plus never moves, the words fade into one another (`ArrHeaders::addHover`). The half under the pointer is a
+  control's grey. Words are Inter regular, never the thickened letters of `textAt(bold)`. Write and Lanes beside it are signs
+  without a box; Write is a solid red button while it is on, Lanes takes the accent.
 - **The row above the tracks and the Master row** are plain raised buttons. Letters (M, S) and signs
   are label grey, words are in the text colour. The Master's level is a solid bar in the accent's fill.
 - **One blue:** `litColor()` turns every blue that a part names itself into the accent's fill, in `flatFace` and in the light
@@ -357,7 +360,7 @@ draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp
 | Settings | the logo (settings_mark.cpp) | the wave runs while the pointer is on it, and softly for 2.4 s about twice a minute |
 | Assistant | the axolotl | blinks, looks around, its gills wave: 2.8 s, three or four times a minute |
 | Keyboard window | hollow keys | a key fills while its note is held, from any keyboard or pad |
-| Mixer | three upright sliders, hollow rings (`drawSliders`; `look.mixerButton`) | once under the pointer and when the Mixer opens; when it closes they run together into one stream and come out of it again (1.7 s); while a fader is moved in the Mixer the slider of its third of the tracks goes with it, the master takes all three |
+| Mixer | three upright sliders, hollow rings (`drawSliders`; `look.mixerButton`) | they stand where the Mixer's faders stand and stay there (`ArrangeScreen::mixerFadersSync`): each is a third of the tracks and shows the fader moved last there, else its first track that is no group (`faderTrack`); the master takes all three with it; held still in a Blind test. Under the pointer the same three faders stand over the button, with levels, names and dB, and are moved there (`arrange/mini_mixer`), only while the Mixer is closed. Pressed, the button is down at once. A short move when the Mixer opens (0.26 s); when it goes back in, the button lights up shortly (0.3 s). The Mixer itself flows out and in within 0.09 s (Ilja's picks, 26 Dec 2026) |
 | Low latency | solid bolt | two faint streaks every three seconds, only while the mode acts |
 | Metronome | case with a solid foot, arm with a weight | with the beat while it is on and the song plays; once over and back under the pointer |
 | Record automation | the line of the automation that plays, the last second and a half | with that automation (`curvePick`: the one that moves most, the selected track's first); while a control is written the dot is a red pen |

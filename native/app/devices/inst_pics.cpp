@@ -1275,6 +1275,11 @@ void paintHandles(SkCanvas* c, SkSize z, const PicArgs& a, const std::vector<Pic
     const bool on = q.id == hot;
     if (on) H = &q;
     if (q.look == PicHandle::Line) { vline(c, q.x, q.y, q.y1, stroke(withAlpha(q.c, on ? .7f : .2f), 1)); continue; }
+    if (q.look == PicHandle::Thumb) {
+      const float w = on ? 2.5f : 1.5f;
+      c->drawRect(SkRect::MakeLTRB(q.x - w, q.y - 8, q.x + w, q.y + 8), fill(on ? SK_ColorWHITE : white(.88f)));
+      continue;
+    }
     if (q.look == PicHandle::Box) { if (on) c->drawRect(q.box, fill(withAlpha(q.c, drag ? .3f : .18f))); continue; }
     if (on) {
       c->drawCircle(q.x, q.y, 11.5f, fill(withAlpha(q.c, drag ? .3f : .2f)));
@@ -1288,7 +1293,7 @@ void paintHandles(SkCanvas* c, SkSize z, const PicArgs& a, const std::vector<Pic
       c->drawCircle(q.x, q.y, 1.2f, fill(q.c));
     }
   }
-  if (!H || H->tag.empty() || !a.text) return;
+  if (!H || H->tag.empty() || H->look == PicHandle::Thumb || !a.text) return;  // a slider's number stands in its bar
   auto p = a.text->paragraph(H->tag, 9, SK_ColorWHITE, 1000, true);
   const float w = p->getMaxIntrinsicWidth() + 10, y = H->look == PicHandle::Line ? H->y + 4 : H->y - 24 < 2 ? H->y + 10 : H->y - 24;
   const float x = std::clamp(H->x + 11, 2.f, std::max(2.f, z.width() - w - 2));

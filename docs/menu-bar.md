@@ -492,7 +492,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Customise
   - Customise the Buttons… `view.controls`
-  - Move the Buttons `view.moveButtons`
+  - Customise Transport Bar `view.moveButtons`
   - Bring All Buttons Back `view.controlsReset`
   - Save My Customisations as One File `customise.save`
   - Open a Customisations File `customise.open`

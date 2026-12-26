@@ -20,7 +20,8 @@ namespace fn::dev {
 // press, so a picture that rescales while it changes does not run away from the hand.
 struct PicHandle {
   // Line: a vertical hairline (from y down to y1). Box: the whole of `box`. Throw: from the press to where it is let go; set() runs once, then
-  enum Look { Dot, Line, Ring, Bright, Box, Throw };
+  // Thumb: the upright grip of a slider bar
+  enum Look { Dot, Line, Ring, Bright, Box, Throw, Thumb };
   std::string id;
   float x = 0, y = 0;
   SkColor c = SK_ColorWHITE;
@@ -83,6 +84,7 @@ struct InstPic {
   bool (*paper)(SkSize, SkPoint) = nullptr;  // a press there beside the grab points paints (sheetStroke)
   bool tapFirst = false;  // with jump: a press beside the grab points is that click where there is something to click, and takes the nearest one along elsewhere
   const char* (*turns)(const DeviceState&, SkSize, SkPoint) = nullptr;  // a drag there turns the picture (the pointer is an open hand): what to say about it; null: it does not
+  const char* (*slides)(const DeviceState&, SkSize, SkPoint) = nullptr;  // a drag there slides a value: what to say about it; asked before turns
   int (*pitchAt)(const DeviceState&, SkSize, SkPoint) = nullptr;  // the note a click there plays (a key, a pad), -1 = none; unset: hearPitch
   // what moves while it plays, drawn over the still picture (a.heard is set). Keep it cheap: up to 30 times a second. Null: nothing moves
   void (*move)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
@@ -122,6 +124,7 @@ void addPics9(std::map<std::string, InstPic>& o);  // Carousel (inst_pics9.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);
+int wavetableOf(const std::string& key);  // Ballistic: which wavetable (0 A, 1 B) a setting its picture moves belongs to, -1 = neither
 // how Ballistic's stack of waves is looked at (by the device's id): kept while the app runs, not in the song, no undo
 StackView picView(const std::string& deviceId);
 void setPicView(const std::string& deviceId, const StackView& v);

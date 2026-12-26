@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
       fits(who);
       R.shot((slim ? "slim-" : "wide-") + std::string(t < 0 ? "master" : T(t).id), D->winRect().makeInset(0, 0).intersect(SkRect::MakeXYWH(0, st->winRect().top() - 8, 420, 240)) ? SkRect::MakeXYWH(0, st->winRect().top() - 8, 420, 240) : st->winRect());
       if (slim) { check(like(st->winRect().width() / st->winScale(), P::kSlim, .5) && has(P::Mute) == (t >= 0) && !has(P::Pan), who + ": 52 points, the level and M and S"); continue; }
-      check(has(P::Input) == (t == kVox) && has(P::Listen) == (t == kVox) && has(P::Rec) == (t == kLead || t == kVox) && has(P::Send0) == (t >= 0 && t != kReverb) && has(P::Out) == (t >= 0) && has(P::Loud) == (t < 0) && has(P::BassMono),
+      check(has(P::Input) == (t == kVox) && has(P::MonOff) == (t == kVox) && has(P::MonAuto) == (t == kVox) && has(P::MonIn) == (t == kVox) && has(P::Rec) == (t == kLead || t == kVox) && has(P::Send0) == (t >= 0 && t != kReverb) && has(P::Out) == (t >= 0) && has(P::Loud) == (t < 0) && has(P::BassMono),
             who + ": its own rows, and only those");
     }
     if (slim) {
@@ -323,6 +323,7 @@ int main(int argc, char** argv) {
     // a moving level draws its part only: the same picture as when everything is drawn
     hear(.9f, .6f, .5f);
     hear(.2f, .3f, .5f);
+    R.settle(2);  // the peak lines come down by themselves: at rest before the two pictures
     const SkRect box = st->winRect().makeOutset(6, 2);
     const SkBitmap part = R.grab(box);
     R.app->ui().invalidateAll();
@@ -419,8 +420,22 @@ int main(int argc, char** argv) {
     show(kVox);
     R.click(R.mid(P::Input));
     check(R.menu("Input 2") && val(kVox, "recIn").str() == "2", "an audio track's input");
-    R.click(R.mid(P::Listen));
-    check(val(kVox, "mon").str() == "auto", "a click on listen: Auto");
+    R.click(R.mid(P::MonAuto));
+    check(val(kVox, "mon").str() == "auto", "the Auto tab");
+    check(!A->monitorHears(kVox), "Auto on a track that is not armed waits: not lit");
+    R.shot("monitor-auto-waits", st->winRect());
+    R.click(R.mid(P::Rec));
+    check(A->monitorHears(kVox), "armed: Auto hears the input, lit");
+    R.shot("monitor-auto-heard", st->winRect());
+    R.click(R.mid(P::Rec));
+    R.click(R.mid(P::MonIn));
+    check(val(kVox, "mon").str() == "in" && A->monitorHears(kVox), "the In tab: always lit");
+    R.shot("monitor-in", st->winRect());
+    R.click(R.mid(P::MonOff));
+    check(val(kVox, "mon").str() == "off" && !A->monitorHears(kVox), "the Off tab");
+    R.shot("monitor-off", st->winRect());
+    R.click(R.mid(P::MonOff), 1);
+    check(R.menu("In") && val(kVox, "mon").str() == "in", "right-click goes straight to one of the three");
     show(kLead);
   }
 
